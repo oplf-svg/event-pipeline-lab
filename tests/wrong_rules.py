@@ -20,7 +20,7 @@ import sys
 import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-PARTS = ("pipeline", "rules", "outside", "tests", "examples", ".github/scripts")
+PARTS = ("pipeline", "rules", "outside", "tests", "examples", ".github")
 # Runs some tests, and says of each whether it failed or broke, and how.
 RUNNER = """
 import json, sys, unittest

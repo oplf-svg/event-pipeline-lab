@@ -6,6 +6,8 @@ import unittest
 
 import looks
 import wrong
+import wrong_pipe
+import wrong_red
 import wrong_rules
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -26,7 +28,7 @@ def unnamed(mistakes):
     """The tests that no mistake names."""
     named = {test for one in mistakes for test in one.noticed_by}
     written = {
-        f"{of_it}.{name}" for of_it in wrong_rules.CLASSES.values()
+        f"{of_it}.{name}" for of_it in (wrong_rules.CLASSES | wrong_pipe.CLASSES | wrong_red.CLASSES).values()
         for name in re.findall(r"^    def (test_[a-z0-9_]+)\(self", (ROOT / "tests" / f"{of_it.split('.')[0]}.py").read_text(encoding="utf-8"), re.MULTILINE)
     }
     return sorted(written - named)
@@ -44,7 +46,7 @@ class Told(unittest.TestCase):
         for said in (
             f"[{len(examples)} bodies]", f"The answers of {known['test']} stand in", f"The other {known['run']} were asked there once",
             f"{len(rows_of(self.contract))} things that can happen", f"[{len(wrong.ALL)} mistakes](tests/wrong.py)",
-            f"[{len(wrong_rules.EVERY_ONE)}](tests/wrong_rules.py)",
+            f"[{len(wrong_rules.EVERY_ONE)}](tests/wrong_rules.py)", f"[{len(wrong_pipe.EVERY_ONE)}](tests/wrong_pipe.py)", f"[{len(wrong_red.EVERY_ONE)}](tests/wrong_red.py)",
         ):
             with self.subTest(said):
                 self.assertIn(said, readme)
@@ -55,8 +57,9 @@ class Told(unittest.TestCase):
 
     def test_each_test_is_named_by_a_mistake(self):
         """A test that no mistake has made red may be one that cannot fail."""
-        self.assertEqual(unnamed(wrong_rules.EVERY_ONE), [])
-        self.assertEqual(unnamed([one for one in wrong_rules.EVERY_ONE if "test_rows.Rows.test_13_a_day_with_25_hours" not in one.noticed_by]), ["test_rows.Rows.test_13_a_day_with_25_hours"])
+        every = wrong_rules.EVERY_ONE + wrong_pipe.EVERY_ONE + wrong_red.EVERY_ONE
+        self.assertEqual(unnamed(every), [])
+        self.assertEqual(unnamed([one for one in every if "test_rows.Rows.test_13_a_day_with_25_hours" not in one.noticed_by]), ["test_rows.Rows.test_13_a_day_with_25_hours"])
 
     def test_the_check_can_fail(self):
         row = next(line for line in self.contract.splitlines() if line.startswith("| 7 |"))
