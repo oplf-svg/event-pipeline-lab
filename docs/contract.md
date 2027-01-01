@@ -6,7 +6,7 @@ that did not arrive is missed. The tests, the rules and the code can each be che
 
 ## A line
 
-The exporter of webhook-platform is to write one line for each event that it has stored, and for each other body that came under a
+The exporter of webhook-platform is to write one line for each event of an order feed that it has stored, and for each other body that came under a
 used id. It is sent at least once, and the same bytes each time.
 
 `<64 hex> {"v":1,"shop":"north","n":1042,"feed":"north-web","event_id":"evt_7","received_at":"2027-03-28T22:59:59.123456Z","body":"<base64>"}`
