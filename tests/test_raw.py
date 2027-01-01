@@ -162,7 +162,7 @@ class Files(Lab):
         self.assertEqual((said["shops"], said["limits"], said["closing"]), (SHOPS, LIMITS, story.closing()))
         self.assertEqual((said["counts"]["all"]["valid"], said["counts"]["reasons"]), (24, {"valid: an order": 24}))
         # What decides is named, with its fingerprint.
-        for name in ("rules/lines.sql", "rules/valid.sql", "rules/marks.sql", "rules/verdicts.sql", "pipeline/run.py", "pipeline/reader.py", "pipeline/days.py"):
+        for name in ("rules/lines.sql", "rules/valid.sql", "rules/marks.sql", "rules/verdicts.sql", "rules/booked.sql", "rules/versions.sql", "rules/totals.sql", "pipeline/run.py", "pipeline/reader.py", "pipeline/days.py"):
             self.assertEqual(said["program"][name], hashlib.sha256((ROOT / name).read_bytes()).hexdigest())
         self.assertEqual((said["program"]["python"], said["program"]["sqlite"]), (platform.python_version(), sqlite3.sqlite_version))
         if len(STORES) > 1:
@@ -195,10 +195,12 @@ class Files(Lab):
                 asked.append(name)
                 super().rule(name, text)
 
-        one = run.Pipeline(self.place, SHOPS, LIMITS, Asked)
-        one.take([feed.Story().order().line])
-        one.run()
+        story, one = feed.Story(), run.Pipeline(self.place, SHOPS, LIMITS, Asked)
+        one.take([story.order().line])
+        first = one.run()
         self.assertEqual(asked, list(run.RULES))
+        one.run(story.closing(), first.witness)
+        self.assertEqual(asked, [*run.RULES, *run.RULES, *run.BOOKS])
 
     def test_settings_that_cannot_be(self):
         for what, shops, limits in (
@@ -216,12 +218,12 @@ class Files(Lab):
             ("a shop in large letters", {"North": [["2027-02-10", "Europe/London"]]}, {}),
             ("an hour that is none", SHOPS, {"closes_at": "25:00"}), ("an hour without minutes", SHOPS, {"closes_at": "06"}), ("with seconds", SHOPS, {"closes_at": "06:00:01"}),
             ("days as a text", SHOPS, {"oldest_days": "35"}), ("a part of a day", SHOPS, {"oldest_days": 0.5}), ("less than no day", SHOPS, {"oldest_days": -1}),
-            ("true minutes", SHOPS, {"future_minutes": True}), ("a day more than a hundred years", SHOPS, {"oldest_days": 36_501}),
+            ("true minutes", SHOPS, {"future_minutes": True}), ("a part of a fee", SHOPS, {"fee_per_mille": 2.5}), ("less than no fee", SHOPS, {"fee_per_mille": -1}), ("more than all of it", SHOPS, {"fee_per_mille": 1_001}), ("a day more than a hundred years", SHOPS, {"oldest_days": 36_501}),
             ("a minute more than a year", SHOPS, {"future_minutes": 525_601}), ("more minutes than an engine can count", SHOPS, {"future_minutes": 153_722_867_280}),
         ):
             with self.subTest(what), self.assertRaises(ValueError):
                 run.Pipeline(self.place, shops, LIMITS | limits)
-        for name in ("oldest_days", "future_minutes", "closes_at"):
+        for name in ("oldest_days", "future_minutes", "closes_at", "fee_per_mille"):
             with self.subTest(f"without {name}"), self.assertRaises(KeyError):
                 run.Pipeline(self.place, SHOPS, {key: value for key, value in LIMITS.items() if key != name})
         for shops in ({}, {"old": [["2000-01-01", "Europe/London"]]}, {"new": [["2199-12-31", "Europe/London"]]}, {"mover": [["2026-01-01", "Pacific/Apia"], ["2027-02-10", "Pacific/Pago_Pago"]]}, {"mover": [["2027-02-10", "Europe/London"], ["2026-01-01", "America/New_York"]]}):
@@ -668,7 +670,7 @@ class Files(Lab):
                 one.run(story.closing())
         path.unlink()
         path.mkdir()
-        with self.assertRaisesRegex(run.Red, "cannot be read, or its verdicts are gone"):
+        with self.assertRaisesRegex(run.Red, "cannot be read, or a file that it names is gone"):
             one.run(story.closing())
 
     def test_18_the_last_list_written_in_another_way_is_red(self):

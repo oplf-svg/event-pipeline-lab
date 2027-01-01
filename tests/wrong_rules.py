@@ -20,7 +20,7 @@ import sys
 import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-PARTS = ("pipeline", "rules", "outside", "tests", "examples", ".github")
+PARTS = ("pipeline", "rules", "outside", "second", "tests", "examples", ".github")
 # Runs some tests, and says of each whether it failed or broke, and how.
 RUNNER = """
 import json, sys, unittest
@@ -186,11 +186,11 @@ EVERY_ONE = [
     wrong(STORE, "duck.breaks", "What is no Parquet breaks the run", "raw:18_a_file_that_cannot_be_read_is_red", ('            except duckdb.Error:\n                raise ValueError("it is no Parquet") from None\n', "            except ZeroDivisionError:\n                raise\n")),
     # The days.
     wrong(DAYS, "days.utc", "A day is a day in UTC", "days:13_what_the_clock_on_the_wall_says days:12_how_many_hours_they_have days:every_moment_is_in_exactly_one_day 12_a_day_with_23_hours", ("zoneinfo.ZoneInfo(zone))", "datetime.UTC)")),
-    wrong(DAYS, "days.24_hours", "A day has 24 hours", "days:every_moment_is_in_exactly_one_day days:12_how_many_hours_they_have 12_a_day_with_23_hours 13_a_day_with_25_hours", ("_at(zones, day + ONE, datetime.time()), _at(zones, day + ONE, hour)", "_at(zones, day, datetime.time()) + 86_400_000_000, _at(zones, day + ONE, hour)")),
+    wrong(DAYS, "days.24_hours", "A day has 24 hours", "days:every_moment_is_in_exactly_one_day days:12_how_many_hours_they_have 12_a_day_with_23_hours 13_a_day_with_25_hours", ("_at(zones, following), _at(zones, day, hour)", "_at(zones, day) + 86_400_000_000, _at(zones, day, hour)")),
     wrong(DAYS, "days.second_midnight", "Of two midnights a day begins at the second", "days:12_a_midnight_that_stands_twice_or_never", ("datetime.datetime.combine(day, time, zoneinfo.ZoneInfo(zone)).astimezone", "datetime.datetime.combine(day, time, zoneinfo.ZoneInfo(zone)).replace(fold=1).astimezone")),
-    wrong(DAYS, "days.closes_same_day", "A day is closed at 6 in the morning of the same day", "days:13_what_the_clock_on_the_wall_says 09_when_a_day_is_closed", ("_at(zones, day + ONE, hour)", "_at(zones, day, hour)")),
-    wrong(DAYS, "days.closes_6_hours_later", "A day is closed 6 hours after it has ended", "days:13_what_the_clock_on_the_wall_says", ("_at(zones, day + ONE, hour)", "_at(zones, day + ONE, datetime.time()) + 21_600_000_000")),
-    wrong(DAYS, "days.closes_by_old_clock", "The last day before a move is closed by the old clock", "days:13_the_last_day_before_a_move_is_closed_by_the_new_clock", ("_at(zones, day + ONE, hour)", "_moment(_zone(zones, day), day + ONE, hour)")),
+    wrong(DAYS, "days.closes_same_day", "A day is closed at 6 in the morning of the same day", "days:13_what_the_clock_on_the_wall_says 09_when_a_day_is_closed", ("_at(zones, following, hour)", "_at(zones, day, hour)")),
+    wrong(DAYS, "days.closes_6_hours_later", "A day is closed 6 hours after it has ended", "days:13_what_the_clock_on_the_wall_says", ("_at(zones, following, hour)", "_at(zones, following) + 21_600_000_000")),
+    wrong(DAYS, "days.closes_by_old_clock", "The last day before a move is closed by the old clock", "days:13_the_last_day_before_a_move_is_closed_by_the_new_clock", ("_at(zones, following, hour)", "_moment(_zone(zones, day), following, hour)")),
     wrong(DAYS, "days.closes_at_six", "A day is closed at 6, whatever the limits say", "days:09_the_hour_at_which_a_day_is_closed", ("    hour = datetime.time.fromisoformat(closes_at)\n    dates", "    hour = datetime.time(6)\n    dates")),
     wrong(DAYS, "days.closes_at_whole_hours", "The minutes do not matter at which a day is closed", "days:09_the_hour_at_which_a_day_is_closed", ("    hour = datetime.time.fromisoformat(closes_at)\n    dates", "    hour = datetime.time.fromisoformat(closes_at).replace(minute=0)\n    dates")),
     wrong(DAYS, "days.first_zone", "A shop keeps its first clock for ever", "days:13_a_shop_that_moves", ("return begun[-1] if begun", "return begun[0] if begun")),
@@ -198,9 +198,9 @@ EVERY_ONE = [
     wrong(DAYS, "days.zone_a_day_later", "A new clock begins a day later", "days:13_a_shop_that_moves", ("if since <= day.isoformat()", "if since < day.isoformat()")),
     wrong(DAYS, "days.zone_of_the_month", "A new clock begins with its month", "days:13_a_shop_that_moves", ("if since <= day.isoformat()", "if since[:7] <= day.isoformat()[:7]")),
     wrong(DAYS, "days.always_a_zone", "A shop has a clock before it is there", "days:a_shop_that_is_not_there_yet_has_no_days 13_an_order_before_a_shop_is_there", ("return begun[-1] if begun else None", "return begun[-1] if begun else sorted(zones)[0][1]")),
-    wrong(DAYS, "days.no_day_before", "Nowhere it is earlier than in UTC", "days:every_moment_has_its_day_wherever_the_shop_is", ("for date in dates for step in (-1, 0, 1)", "for date in dates for step in (0, 1)")),
-    wrong(DAYS, "days.no_day_after", "Nowhere it is later than in UTC", "days:every_moment_has_its_day_wherever_the_shop_is", ("for date in dates for step in (-1, 0, 1)", "for date in dates for step in (-1, 0)")),
-    wrong(DAYS, "days.always_one", "Without a moment there is a day in 1970", "days:no_moment_no_day", ("    dates = {line.EPOCH.date() + (us // DAY_US) * ONE for us in moments}\n", "    dates = {line.EPOCH.date() + (us // DAY_US) * ONE for us in moments or [0]}\n")),
+    wrong(DAYS, "days.no_day_before", "Nowhere it is earlier than in UTC", "days:every_moment_has_its_day_wherever_the_shop_is", ("for step in (-2, -1, 0, 1)", "for step in (0, 1)")),
+    wrong(DAYS, "days.no_day_after", "Nowhere it is later than in UTC", "days:every_moment_has_its_day_wherever_the_shop_is", ("for step in (-2, -1, 0, 1)", "for step in (-2, -1, 0)")),
+    wrong(DAYS, "days.always_one", "Without a moment there is a day in 1970", "days:no_moment_no_day", ("    dates = {_date(us) for us in moments}\n", "    dates = {_date(us) for us in moments or [0]}\n")),
     wrong(DAYS, "days.machine", "The clock rules are those of the machine", "days:the_list_of_clock_rules_is_the_pinned_one", ("    zoneinfo.reset_tzpath(to=[])\n", "    pass\n")),
     # Settings.
     *(wrong(DAYS, f"settings.{name}", what, "raw:settings_that_cannot_be", change) for name, what, change in (
@@ -288,10 +288,10 @@ EVERY_ONE = [
     wrong(RUN, "run.no_mark", "A mark that is nothing breaks the run", "00_verdicts_that_cannot_be_right", ("getattr(row, mark) or 0 for", "getattr(row, mark) for")),
     wrong(RUN, "run.no_verdict", "A verdict that is nothing breaks the run", "00_verdicts_that_cannot_be_right", ("str(row.verdict): 1", "row.verdict: 1")),
     wrong(RUN, "run.no_cents", "A verdict without cents breaks the run", "00_verdicts_that_cannot_be_right", ("row.cents or 0", "row.cents")),
-    wrong(RUN, "run.every_moment", "Every moment that an order names gets a day", "11_any_moment_that_can_be_written", ("if one.placed_us is not None and one.received_us - oldest_us <= one.placed_us <= one.received_us + future_us}", "if one.placed_us is not None}")),
+    wrong(RUN, "run.every_moment", "Every moment that an order names gets a day", "11_any_moment_that_can_be_written", (" and one.received_us - oldest_us <= one.placed_us <= one.received_us + future_us for us", " for us")),
     wrong(RUN, "run.days_of_the_new", "Only an order that is hours old at most gets a day", "11_an_order_of_weeks_ago_comes_alone", ("one.received_us - oldest_us <= one.placed_us <=", "one.received_us - 86_400_000_000 <= one.placed_us <=")),
     wrong(RUN, "run.days_without_35", "An order that is exactly 35 days old gets no day", "11_alone_at_the_limits", ("one.received_us - oldest_us <= one.placed_us <=", "one.received_us - oldest_us < one.placed_us <=")),
-    wrong(RUN, "run.days_without_5", "An order that is minutes ahead gets no day", "11_alone_at_the_limits", ("<= one.placed_us <= one.received_us + future_us}", "<= one.placed_us <= one.received_us}")),
+    wrong(RUN, "run.days_without_5", "An order that is minutes ahead gets no day", "11_alone_at_the_limits", ("<= one.placed_us <= one.received_us + future_us for us", "<= one.placed_us <= one.received_us for us")),
     wrong(RUN, "run.body_in_print", "Two bodies have one fingerprint", "05_another_body_under_the_same_id", ("_print(found.body), found.received_us", "_print(found.body[:30]), found.received_us")),
     wrong(RUN, "run.reasons", "Nobody counts the reasons", "raw:a_list_says_what_a_run_did", ('found["reasons"][f"{row.verdict}: {row.reason}"] += 1', 'found["reasons"][row.verdict] += 1')),
     # The counter outside, by which all of it is measured.
@@ -319,7 +319,7 @@ EVERY_ONE = [
     wrong(RUN, "files.gone", "A listed file may be gone, and nobody compares the last list", "raw:18_two_files_that_changed_their_names_are_red raw:18_any_change_of_a_listed_file_is_red", ('                raise Red(f"raw/{name!a} is gone")\n', "                continue\n"), ("        if not fits:\n", "        if False:\n")),
     wrong(RUN, "files.unreadable", "What cannot be read breaks the run", "raw:18_a_file_that_cannot_be_read_is_red", ('            except ValueError:\n                raise Red(f"raw/{name!a} cannot be read") from None\n', "            except ZeroDivisionError:\n                raise\n")),
     wrong(RUN, "files.folder", "A folder between the files breaks the run", "raw:18_a_file_that_nobody_took_is_red", ('            except OSError:\n                raise Red(f"raw/{name!a} cannot be read") from None\n', "            except ZeroDivisionError:\n                raise\n")),
-    wrong(RUN, "files.other_form", "Verdicts of another form break the run", "raw:18_verdicts_of_another_form_are_red", ("        except (ValueError, TypeError):\n            raise Red(f\"the verdicts of run", "        except ZeroDivisionError:\n            raise Red(f\"the verdicts of run")),
+    wrong(RUN, "files.other_form", "Verdicts of another form break the run", "raw:18_verdicts_of_another_form_are_red", ("        except (ValueError, TypeError):\n            raise Red(f\"the {kind} of run", "        except ZeroDivisionError:\n            raise Red(f\"the {kind} of run")),
     wrong(RUN, "settings.any_closing", "A closing may be anything", "raw:a_closing_that_is_none", ("            check_closing(closing)\n", "            pass\n")),
     wrong(RUN, "settings.no_end", "A limit may be as large as it likes", "raw:settings_that_cannot_be", ("not 0 <= limits[name] <= most", "not 0 <= limits[name]")),
     wrong(RUN, "settings.one_more", "A limit may be one larger", "raw:settings_that_cannot_be", ("not 0 <= limits[name] <= most", "not 0 <= limits[name] <= most + 1")),
@@ -332,8 +332,8 @@ EVERY_ONE = [
     wrong(RUN, "settings.other_clock", "The clock of the machine stands still", "raw:26_a_closing_whose_moment_has_not_come", ("    return time.time_ns() // 1000\n", "    return line.LAST_US\n")),
     wrong(RUN, "settings.any_at", "The moment of a closing may be anything", "raw:a_closing_that_is_none", ("    if type(at_us) is not int or not line", "    if not line")),
     wrong(RUN, "settings.any_shop", "The shops of a closing may be anything", "raw:a_closing_that_is_none", (" or not line.NAME.fullmatch(shop) for shop", " for shop")),
-    wrong(RUN, "files.verdicts_unseen", "Nobody compares the verdicts", "raw:18_verdicts_that_add_up_and_are_wrong_are_red", ('if not self._was_kept("verdicts", number, one["verdicts"]):', "if False:")),
-    wrong(RUN, "files.other_verdicts", "The file of the verdicts has the days of other lines", "raw:the_verdicts_in_the_file_are_those_of_the_run", ("[list(row) for row in rows])}, rows", "[list(row._replace(shop_day=rows[at - 1].shop_day)) for at, row in enumerate(rows)])}, rows")),
+    wrong(RUN, "files.verdicts_unseen", "Nobody compares the verdicts", "raw:18_verdicts_that_add_up_and_are_wrong_are_red", ('for kind in ("verdicts", "booked", "totals"):', 'for kind in ("booked", "totals"):')),
+    wrong(RUN, "files.other_verdicts", "The file of the verdicts has the days of other lines", "raw:the_verdicts_in_the_file_are_those_of_the_run", ("[list(row) for row in rows])}\n        # What", "[list(row._replace(shop_day=rows[at - 1].shop_day)) for at, row in enumerate(rows)])}\n        # What")),
     wrong(RUN, "files.verdicts_anywhere", "The verdicts may lie anywhere", "raw:18_verdicts_under_another_name_are_red", ('return re.fullmatch(name, one["file"]) and ', "return ")),
     wrong(RUN, "files.verdicts_name_begins", "Only the beginning of the name of the verdicts is looked at", "raw:18_verdicts_under_another_name_are_red", ('return re.fullmatch(name, one["file"]) and ', 'return re.match(name, one["file"]) and ')),
     wrong(RUN, "files.unreadable_is_empty", "A folder that cannot be read is an empty one", "raw:18_a_folder_that_cannot_be_read_is_red", ('            raise Red(f"{kind} cannot be read") from None\n', "            return []\n")),
@@ -365,7 +365,7 @@ EVERY_ONE = [
     wrong(RUN, "files.old_witness", "Any old witness is fine", "raw:21_a_run_that_dies_before_anybody_has_its_witness", ("for print_of_it, _ in past)][-2:]:", "for print_of_it, _ in past)]:")),
     wrong(RUN, "files.no_program", "A list does not say what decided", "raw:a_list_says_what_a_run_did", ('_print(path.read_bytes()) for path in sorted(files)}', '"" for path in sorted(files)}')),
     wrong(RUN, "files.no_clock", "A list does not say which clock rules", "raw:a_list_says_what_a_run_did", ('"clock": clock(),', '"clock": "some",')),
-    wrong(RUN, "files.one_engine", "Another engine judges than the one that was chosen", "raw:the_engine_that_was_chosen_judges", ("rows = judge(came, shops, limits, self.engine_of)", "rows = judge(came, shops, limits)")),
+    wrong(RUN, "files.one_engine", "Another engine judges than the one that was chosen", "raw:the_engine_that_was_chosen_judges", ("judge(came, shops, limits, self.engine_of, closing)", "judge(came, shops, limits, closing=closing)")),
     wrong(RUN, "files.unfinished", "Files that were never finished are read", "raw:21_what_a_run_left_that_died_is_in_nobodys_way", ('if not path.name.startswith(".")', "if True")),
     wrong(RUN, "files.gives_up", "Whoever takes the same lines at the same moment loses them", "raw:21_two_who_take_at_the_same_moment_are_both_kept", ("                number += 1\n", "                return None\n")),
     wrong(RUN, "files.one_name", "The verdicts of a run that died are in the way of the next one", "raw:21_a_run_that_dies_after_its_verdicts_is_simply_done_again raw:21_two_runs_at_the_same_moment", ("            except FileExistsError:\n                if (self.folder / kind / name).read_bytes() != data:\n                    more += 1\n                    continue\n", "            except ZeroDivisionError:\n                raise\n")),

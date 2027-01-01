@@ -1,6 +1,12 @@
-"""Counts from outside: what the pipeline says of each line, against what really happened. It uses nothing of the pipeline."""
+"""Counts from outside: what the pipeline says of each line and of each day, against what really happened. It uses nothing of the
+pipeline."""
 
 import collections
+import datetime
+import decimal
+import hashlib
+
+from outside import feed
 
 
 def differences(story, deliveries, rows, problems=(), wanted_problems=()):
@@ -35,6 +41,36 @@ def differences(story, deliveries, rows, problems=(), wanted_problems=()):
     if sorted(problems) != sorted(wanted_problems):
         found.append(f"it says {sorted(problems)} instead of {sorted(wanted_problems)}")
     return found
+
+
+def closing_of(shop, day):
+    """When a day is closed, by the clocks that were written down by hand."""
+    return feed.moment(shop, f"{day + datetime.timedelta(days=1)}T06:00:00")
+
+
+def booked(sent):
+    """A valid order is booked when its day is closed. If the story says that it was late, at the first closing after it was received."""
+    day = datetime.date.fromisoformat(sent.day)
+    while sent.late and closing_of(sent.shop, day) <= sent.received_us:
+        day += datetime.timedelta(days=1)
+    return closing_of(sent.shop, day)
+
+
+def totals(story, at_us, first_days, fee="0.025"):
+    """Every version of every day that is closed by then: shop, day, version, made, orders, cents, fee, fingerprint."""
+    found = []
+    for shop, first in first_days.items():
+        day = datetime.date.fromisoformat(first)
+        while (closes := closing_of(shop, day)) <= at_us:
+            of_day = [(booked(sent), sent) for sent in story.sent if (sent.shop, sent.day, sent.verdict) == (shop, day.isoformat(), "valid")]
+            for version, made in enumerate(sorted({closes, *(us for us, _ in of_day if us <= at_us)}), 1):
+                inside = [sent for us, sent in of_day if us <= made]
+                cents = sum(sent.cents for sent in inside)
+                of_it = (decimal.Decimal(cents) * decimal.Decimal(fee)).quantize(decimal.Decimal(1), decimal.ROUND_HALF_UP)
+                prints = "\n".join(sorted(sent.line[:64].decode() for sent in inside))
+                found.append((shop, day.isoformat(), version, made, len(inside), cents, int(of_it), hashlib.sha256(prints.encode()).hexdigest()))
+            day += datetime.timedelta(days=1)
+    return sorted(found)
 
 
 def sums(story, deliveries):

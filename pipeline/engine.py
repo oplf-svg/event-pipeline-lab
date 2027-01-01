@@ -1,7 +1,13 @@
-"""The engines that run the rules. The same text has to give the same answers in each of them."""
+"""The engines that run the rules. The same text has to give the same answers in each of them.
+
+Two things every engine writes in its own way, so each gets them here under one name: whole(a, b) is a divided by b and rounded down,
+also below zero, and nothing if b is 0; fingerprint(a) is the SHA-256 of all texts in a group, sorted, one per line. What is not there
+is passed over.
+"""
 
 import base64
 import csv
+import hashlib
 import pathlib
 import sqlite3
 import tempfile
@@ -14,11 +20,25 @@ def quoted(path):
     return "'" + str(path).replace("'", "''") + "'"
 
 
+class Fingerprint:
+    def __init__(self):
+        self.texts = []
+
+    def step(self, text):
+        if text is not None:
+            self.texts.append(text)
+
+    def finalize(self):
+        return hashlib.sha256("\n".join(sorted(self.texts)).encode()).hexdigest()
+
+
 class Sqlite:
     name = "sqlite"
 
     def __init__(self):
         self.db = sqlite3.connect(":memory:")
+        self.db.create_function("whole", 2, lambda a, b: None if a is None or not b else a // b, deterministic=True)
+        self.db.create_aggregate("fingerprint", 1, Fingerprint)
 
     def table(self, name, columns, rows):
         rows = list(rows)
@@ -44,6 +64,9 @@ class Duck(Sqlite):
 
         # It must not fetch anything while it runs.
         self.db = duckdb.connect(":memory:", config={"autoinstall_known_extensions": "false", "autoload_known_extensions": "false"})
+        # Its // rounds toward zero. This rounds down, as Python does.
+        self.db.execute("create macro whole(a, b) as (a - ((a % b) + b) % b) // b")
+        self.db.execute("create macro fingerprint(a) as sha256(coalesce(string_agg(a, chr(10) order by a), ''))")
 
     def fill(self, name, columns, rows):
         # Through a file, because value by value takes some hundred times as long. Nothing is guessed: the kinds are said, what is

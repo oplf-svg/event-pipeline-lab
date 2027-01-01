@@ -30,11 +30,16 @@ class Lab(unittest.TestCase):
 
     def judged(self, deliveries, closing=None, shops=SHOPS):
         """What every engine says of it. They have to say the same."""
+        said = self.books(deliveries, closing, shops)
+        return said.rows, run.problems(list(run.arrived([delivery.line for delivery in deliveries])), said.rows, shops, closing)
+
+    def books(self, deliveries, closing=None, shops=SHOPS):
+        """The same, with what is booked and the totals."""
         came = list(run.arrived([delivery.line for delivery in deliveries]))
-        said = [run.judge(came, shops, LIMITS, one) for one in ENGINES]
+        said = [run.judge(came, shops, LIMITS, one, closing) for one in ENGINES]
         for other in said[1:]:
             self.assertEqual(said[0], other, "the engines disagree")
-        return said[0], run.problems(came, said[0], shops, closing)
+        return said[0]
 
     def right(self, story, deliveries=None, problems=(), shops=SHOPS):
         """Each line got the verdict that it has to have, and the sums are right."""

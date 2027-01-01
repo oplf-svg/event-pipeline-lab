@@ -9,6 +9,7 @@ import wrong
 import wrong_pipe
 import wrong_red
 import wrong_rules
+import wrong_totals
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 LATER = "*Comes with the totals*"
@@ -28,7 +29,7 @@ def unnamed(mistakes):
     """The tests that no mistake names."""
     named = {test for one in mistakes for test in one.noticed_by}
     written = {
-        f"{of_it}.{name}" for of_it in (wrong_rules.CLASSES | wrong_pipe.CLASSES | wrong_red.CLASSES).values()
+        f"{of_it}.{name}" for of_it in (wrong_rules.CLASSES | wrong_pipe.CLASSES | wrong_red.CLASSES | wrong_totals.CLASSES).values()
         for name in re.findall(r"^    def (test_[a-z0-9_]+)\(self", (ROOT / "tests" / f"{of_it.split('.')[0]}.py").read_text(encoding="utf-8"), re.MULTILINE)
     }
     return sorted(written - named)
@@ -47,6 +48,7 @@ class Told(unittest.TestCase):
             f"[{len(examples)} bodies]", f"The answers of {known['test']} stand in", f"The other {known['run']} were asked there once",
             f"{len(rows_of(self.contract))} things that can happen", f"[{len(wrong.ALL)} mistakes](tests/wrong.py)",
             f"[{len(wrong_rules.EVERY_ONE)}](tests/wrong_rules.py)", f"[{len(wrong_pipe.EVERY_ONE)}](tests/wrong_pipe.py)", f"[{len(wrong_red.EVERY_ONE)}](tests/wrong_red.py)",
+            f"[{len(wrong_totals.EVERY_ONE)}](tests/wrong_totals.py)",
         ):
             with self.subTest(said):
                 self.assertIn(said, readme)
@@ -57,7 +59,7 @@ class Told(unittest.TestCase):
 
     def test_each_test_is_named_by_a_mistake(self):
         """A test that no mistake has made red may be one that cannot fail."""
-        every = wrong_rules.EVERY_ONE + wrong_pipe.EVERY_ONE + wrong_red.EVERY_ONE
+        every = wrong_rules.EVERY_ONE + wrong_pipe.EVERY_ONE + wrong_red.EVERY_ONE + wrong_totals.EVERY_ONE
         self.assertEqual(unnamed(every), [])
         self.assertEqual(unnamed([one for one in every if "test_rows.Rows.test_13_a_day_with_25_hours" not in one.noticed_by]), ["test_rows.Rows.test_13_a_day_with_25_hours"])
 
