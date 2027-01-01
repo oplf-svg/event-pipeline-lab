@@ -86,7 +86,8 @@ make them: [booked](../rules/booked.sql), [versions](../rules/versions.sql) and 
 - The fee is made up: 2.5% of a total, rounded once, half up.
 - Which lines are valid orders, the run takes from the verdicts. All else of a total it works out once more from the lines, without SQL:
   the day of each order, which versions each day has to have, and the orders, cents, fee and fingerprint of each. If a total says
-  anything else, nothing is published.
+  anything else, nothing is published. The clock rules are the same code that makes the table of days for the SQL: a fault in them is seen
+  only by the second opinion.
 - **What was published stays.** A later run adds versions that were made after the last closing that published something, and changes none.
   Otherwise it is red, and a red run publishes nothing. So a shop can only be added with days that have not closed yet.
 
