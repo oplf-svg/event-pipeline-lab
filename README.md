@@ -38,8 +38,8 @@ bash .github/scripts/wrong.sh
 
 ## Who made this
 
-Directed by Luis Orozco. Code, tests, rules and texts are written by Claude, an AI agent that proposes its changes under an
-identity of its own. Since 28 December 2026 it also approves and merges them, on the owner's instruction. When an order is late or
-too old, and whose clock counts, was proposed by Claude, and the owner left the choice to it.
+Directed and approved by Luis Orozco. Code, tests and texts are written by Claude, an AI agent that proposes its changes under an
+identity of its own. Since 28 December 2026 Claude also approves and merges them, on the owner's instruction. When an order is late
+or too old, and whose clock counts, was proposed by Claude, and the owner left the choice to it.
 
 Licensed under the [Apache License 2.0](LICENSE), see also [NOTICE](NOTICE).
