@@ -339,6 +339,7 @@ class Totals(Lab):
         """It ends with 1 if the second opinion differs or a total cannot be traced."""
         for what, patch, code, said in (
             ("all is well", "", 0, "says the same of every total"),
+            ("a run that is red", "from pipeline import run; run.problems = lambda *_: ['it is red']", 1, "it is red"),
             ("a difference", "opinion.differences = lambda *_: ['one differs']", 1, "one differs"),
             ("a total that does not fit", "trace.trace = lambda *_: (False, ['IT DOES NOT FIT: cents'])", 1, "IT DOES NOT FIT: cents"),
         ):

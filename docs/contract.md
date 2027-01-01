@@ -21,7 +21,8 @@ used id. It is sent at least once, and the same bytes each time.
 - A closing names every shop that has a clock, with 0 where nothing was announced. One that leaves a shop out is refused, and the
   message names it: otherwise its totals would say that nothing was ordered, and nobody had said so.
 - A shop that is added to the settings is in no closing of before. Each list keeps its own shops and is judged by them, also when it
-  is worked out once more. From then on a closing has to name the new one, and for the closings of before it had 0.
+  is worked out once more. From then on a closing has to name the new one, and for the closings of before it had 0:
+  a line of it that was received before the last of them makes the run red.
 
 ## One verdict for each line
 

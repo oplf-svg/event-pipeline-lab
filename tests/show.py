@@ -28,6 +28,9 @@ def shown(wrong):
         yield f"| Lines that arrived | {counted['raw']} |"
         yield f"| valid + duplicate + bad + waiting | {counted['valid']} + {counted['duplicate']} + {counted['bad']} + {counted['waiting']} |"
         yield f"| What is wrong with the run | {'; '.join(done.problems) or 'nothing'} |"
+        if not done.totals:
+            # A red run has none. What is wrong with it is said above.
+            return
         newest = {}
         for row in done.totals:
             newest[row[:2]] = row

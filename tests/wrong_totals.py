@@ -218,6 +218,7 @@ EVERY_ONE = [
     wrong(SECOND, "second.null", "A line that is nothing breaks the second opinion", LINES, ('if kind != "object" or list(root) != ["v",', 'if list(root) != ["v",')),
     # Whoever asks for the lines of a total.
     wrong(SHOW, "show.exit", "The page of a run ends well whatever it found", PAGE, ("raise SystemExit(bool(wrong))", "raise SystemExit(0)")),
+    wrong(SHOW, "show.red_has_no_page", "A run that is red has no page", PAGE, ("            return\n", "            pass\n")),
     wrong(SHOW, "show.any_difference", "The page of a run ends well although the second opinion differs", PAGE, ("wrong += [*done.problems, *both]", "wrong += done.problems")),
     wrong(SHOW, "show.any_trace", "The page of a run ends well although a total does not fit", PAGE, ("wrong += [] if good else [words[-1]]", "wrong += []")),
     wrong(TRACE, "trace.always_fits", "Every total fits", FITS, ("if one != other]", "if one is other is None]")),
