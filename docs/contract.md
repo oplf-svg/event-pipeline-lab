@@ -6,7 +6,7 @@ that did not arrive is missed. The tests, the rules and the code can each be che
 
 ## A line
 
-The exporter of webhook-platform is to write one line for each event that it has stored, and for each other body that came under a
+The exporter of webhook-platform is to write one line for each event of an order feed that it has stored, and for each other body that came under a
 used id. It is sent at least once, and the same bytes each time.
 
 `<64 hex> {"v":1,"shop":"north","n":1042,"feed":"north-web","event_id":"evt_7","received_at":"2027-03-28T22:59:59.123456Z","body":"<base64>"}`
@@ -57,6 +57,17 @@ after its own, *out of order* has a higher number than a valid order that was pl
 **A day** is a day on the clock of its shop. It ends when the next one begins, so it can have 23 or 25 hours, and from the first day of a
 shop on no moment is in none or in two. The days are rows of a table, so for them the rules only compare whole numbers.
 
+## The stream
+
+Between the exporter and the raw files is to be a stream. So far only the tests send. It may change the order of lines, bring them twice,
+and forget. What decides stands in the lines, so little is needed of it that every stream can do: [send](../pipeline/pipe.py) with an
+answer for each line, read, mark as read, and ask how many wait. A line counts as sent when every copy that is in step has it, and is marked
+as read only after it was kept. That nobody is behind does not say that nothing is missing: only the numbers do.
+
+Which Kafka it is, is a setting. How many copies have to be in step is up to the topic. It needs three copies and `min.insync.replicas` 2:
+with the 1 that Kafka begins with, one broker alone may be enough. Kafka forgets the marks of a group in which nobody has been for a while (a
+week, if nobody says anything else). Then all that is still there comes once more, and what was read counts as waiting or forgotten.
+
 ## Files
 
 Raw lines, verdicts, and one list for each run. Lines and verdicts are Parquet or plain text. Each file is written once, all of it or
@@ -103,10 +114,16 @@ Each row is about a line with which nothing else is wrong.
 | 24 | A feed comes under two shops | Red |
 | 25 | A limit, a clock or a rule is changed so that something that was said would be another thing | Red, until it is as it was |
 | 26 | A closing announces less than one before it that was not red, was asked too early, or its moment is five minutes ahead or more | Red, or refused |
+| 27 | Whoever takes lines from the stream dies at any moment, or a broker does. The stream brings lines twice and in another order | Nothing that was accepted is lost. What comes twice is a duplicate. What not enough copies have is not accepted, and the sender says so |
+| 28 | The stream forgets a part of what it has | Missing. Sent again, all is as if nothing had happened |
+| 29 | All brokers begin again without their disks, and look healthy | All of it is missing |
+| 30 | Nobody takes lines for a while, and the stream has no room for so many | Whoever asks is told how many it has forgotten, until somebody has marked something behind them. When all that is left is marked nobody is behind, and they are missing all the same |
+| 31 | Nobody takes lines for a while | Whoever asks is told how many wait, of each part |
 
 ## What it does not do yet
 
-- There are no totals, no late versions of a day and no Kafka.
+- There are no totals and no late versions of a day.
+- The brokers are three containers on one machine, without a sign-in. Nothing says how it goes on three machines, or how fast it is.
 - What is red because of a line that came stays red: two lines with one number, a feed that came under two shops, and at every closing a line
   with a number that is far too high. So does what comes after a closing that was green and had been asked too early. A person has no way
   yet to say what does not count.

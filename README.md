@@ -10,7 +10,8 @@ which orders are in it. The company behind it is made up: no shop, customer or o
 > Every total goes back to raw events.
 
 Records are flipped, dropped, doubled, delayed and spoiled. What is spoiled or doubled has to be set aside and counted, what is dropped has
-to be missed, and what is delayed may change nothing. That is here. The totals are not.
+to be missed, and what is delayed may change nothing. That is here, with three brokers of Kafka in between that are killed, forget, and
+are emptied. The totals are not.
 
 ## What is here so far
 
@@ -18,22 +19,25 @@ to be missed, and what is delayed may change nothing. That is here. The totals a
 |---|---|
 | [The strict reader](pipeline/reader.py) | Says whether the body of an event is an order, and why not. It has to say the same as webhook-platform, which is written in another language |
 | [144 bodies](examples/bodies.jsonl) | What both have to say of each, byte for byte. The answers of 38 stand in [a test of webhook-platform](https://github.com/oplf-svg/webhook-platform/blob/main/tests/Platform.Tests/OrderTests.cs). The other 106 were asked there once, by hand, and one answer of this reader was put right by that |
-| [What it has to survive](docs/contract.md) | 26 things that can happen, and what must be true afterwards. Two of them come with the totals |
+| [What it has to survive](docs/contract.md) | 31 things that can happen, and what must be true afterwards. Two of them come with the totals |
 | [The rules](rules) | Four files of SQL give each line one verdict. In the tests SQLite and DuckDB run the same text, and have to say the same |
+| [The stream](pipeline/pipe.py) | Send with an answer for each line, read, mark as read, and ask how many wait: nothing else is needed of it. Tested with a [stand-in](tests/streams.py) that loses answers, doubles lines and breaks at random, and on GitHub with [real brokers](tests/test_kafka.py). The summary of each run says what was done to them, and what came of it |
 | [One at a time](tests/test_rows.py) and [everything at once](tests/test_storm.py) | Lines arrive in any order, doubled, spoiled or not at all, over several runs. Every storm is different |
 | [Counted from outside](outside/count.py) | A program that knows what really happened, and uses nothing of the pipeline |
-| Tests that can fail | [73 mistakes](tests/wrong.py) in the reader and [301](tests/wrong_rules.py) in the rules, the days, the lines and the files, one at a time. Each names what has to notice it |
+| Tests that can fail | [73 mistakes](tests/wrong.py) in the reader, [301](tests/wrong_rules.py) in the rules, the days, the lines and the files, [52](tests/wrong_pipe.py) in the stream, and [48](tests/wrong_red.py) in what decides whether something is red, one at a time. Each names what has to notice it |
 
 Why so strict: Python's own reader takes `NaN`, a name that stands twice, UTF-16 and a BOM, and for Python `true` is the whole
 number 1. A pipeline that takes more than the platform would count what the platform cannot read.
 
 ## Run the tests
 
-They need Python 3.12. Two packages are put into `build/venv`, each checked against its fingerprint.
+They need Python 3.12 and jq. Three packages are put into `build/venv`, each checked against its fingerprint. The third line also needs Linux and
+Docker.
 
 ```bash
 bash .github/scripts/tests.sh
 bash .github/scripts/wrong.sh
+bash .github/scripts/kafka.sh
 ```
 
 ## Who made this
