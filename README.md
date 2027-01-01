@@ -27,7 +27,7 @@ with three brokers of Kafka in between that are killed, forget, and are emptied.
 | [The stream](pipeline/pipe.py) | Send with an answer for each line, read, mark as read, and ask how many wait: nothing else is needed of it. Tested with a [stand-in](tests/streams.py) that loses answers, doubles lines and breaks at random, and on GitHub with [real brokers](tests/test_kafka.py). The summary of each run says what was done to them, and what came of it |
 | [One at a time](tests/test_rows.py) and [everything at once](tests/test_storm.py) | Lines arrive in any order, doubled, spoiled or not at all, over several runs. Every storm is different |
 | [Counted from outside](outside/count.py) | A program that knows what really happened, and uses nothing of the pipeline |
-| Tests that can fail | [73 mistakes](tests/wrong.py) in the reader, [302](tests/wrong_rules.py) in the rules, the days, the lines and the files, [52](tests/wrong_pipe.py) in the stream, [48](tests/wrong_red.py) in what decides whether something is red, and [174](tests/wrong_totals.py) in the totals and the second opinion, one at a time. Each names what has to notice it |
+| Tests that can fail | [73 mistakes](tests/wrong.py) in the reader, [306](tests/wrong_rules.py) in the rules, the days, the lines and the files, [52](tests/wrong_pipe.py) in the stream, [48](tests/wrong_red.py) in what decides whether something is red, and [174](tests/wrong_totals.py) in the totals and the second opinion, one at a time. Each names what has to notice it |
 
 Why so strict: Python's own reader takes `NaN`, a name that stands twice, UTF-16 and a BOM, and for Python `true` is the whole
 number 1. A pipeline that takes more than the platform would count what the platform cannot read.

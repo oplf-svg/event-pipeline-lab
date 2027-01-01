@@ -29,6 +29,11 @@ class Files(Lab):
     def setUp(self):
         self.place = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory()))
 
+    @staticmethod
+    def named(numbers):
+        """The numbers of a closing, which has to name every shop."""
+        return dict.fromkeys(SHOPS, 0) | numbers
+
     def pipeline(self, name="pipeline", store_of=store.Plain):
         return run.Pipeline(self.place / name, SHOPS, LIMITS, store_of=store_of)
 
@@ -151,8 +156,8 @@ class Files(Lab):
     def test_nothing_has_arrived_yet(self):
         one = self.pipeline()
         at_us = feed.moment("north", "2027-03-10T12:00:00")
-        self.assertEqual((one.run().rows, one.run({"at_us": at_us, "numbers": {}}).problems), ([], []))
-        self.assertEqual(one.run({"at_us": at_us + 1, "numbers": {"north": 2}}).problems, ["north: 2 of 2 numbers are missing, the first is 1"])
+        self.assertEqual((one.run().rows, one.run({"at_us": at_us, "numbers": self.named({})}).problems), ([], []))
+        self.assertEqual(one.run({"at_us": at_us + 1, "numbers": self.named({"north": 2})}).problems, ["north: 2 of 2 numbers are missing, the first is 1"])
 
     def test_a_list_says_what_a_run_did(self):
         story, one = self.two_runs()
@@ -301,7 +306,7 @@ class Files(Lab):
                 if what == "changed":
                     path.write_text(data.replace('"clock": "', '"clock": "not '))
                 if what == "another one":
-                    one.run({"at_us": feed.moment("north", "2027-03-10T12:00:00"), "numbers": {}})
+                    one.run({"at_us": feed.moment("north", "2027-03-10T12:00:00"), "numbers": self.named({})})
                 with self.assertRaises(run.Red):
                     one.run(story.closing(), last.witness)
         with self.assertRaises(run.Red):
@@ -405,6 +410,35 @@ class Files(Lab):
         with unittest.mock.patch.object(os, "fsync", fsync):
             store.put(self.place / "raw" / "1", b"first")
         self.assertEqual(asked, ["above", "a file", "the folder"])
+
+    def test_26_a_closing_that_leaves_out_a_shop_is_refused(self):
+        """Nobody has said that nothing was ordered there. Where nothing was announced, 0 says it."""
+        story, one = feed.Story(), self.pipeline()
+        one.take([story.order().line])
+        at_us = feed.moment("north", "2027-03-12T07:00:00")
+        for numbers, left_out in (({}, "harbour, north, plaza"), ({"north": 1}, "harbour, plaza"), ({"north": 1, "plaza": 0}, "harbour"), ({"north": 1, "plaza": 0, "nowhere": 0}, "harbour")):
+            with self.subTest(numbers=numbers):
+                with self.assertRaisesRegex(ValueError, f"^the closing leaves out: {left_out}. Where nothing was announced it has to say 0$"):
+                    one.run({"at_us": at_us, "numbers": numbers})
+                self.assertFalse([kind for kind in ("runs", "verdicts", "booked", "totals") if (one.folder / kind).exists()])
+        done = one.run({"at_us": at_us, "numbers": {"north": 1, "plaza": 0, "harbour": 0}})
+        self.assertEqual((done.problems, {row[0] for row in done.totals}), ([], set(SHOPS)))
+
+    def test_26_a_shop_that_is_added_later_is_not_missed_in_older_lists(self):
+        """Each list has its own shops, and is judged by them. From then on a closing has to name the new one."""
+        story, north = feed.Story(), {"north": SHOPS["north"]}
+        before = run.Pipeline(self.place / "grows", north, LIMITS)
+        before.take([story.order().line])
+        first = {"at_us": feed.moment("north", "2027-03-12T07:00:00"), "numbers": {"north": 1}}
+        self.assertEqual(before.run(first).problems, [])
+        grown = run.Pipeline(self.place / "grows", north | {"plaza": [["2027-03-12", "Europe/Madrid"]]}, LIMITS)
+        # Nobody has seen the first list, so it is worked out once more.
+        self.assertEqual(grown.run().problems, [])
+        then = {"at_us": feed.moment("north", "2027-03-14T07:00:00"), "numbers": {"north": 1}}
+        with self.assertRaisesRegex(ValueError, "^the closing leaves out: plaza[.]"):
+            grown.run(then)
+        done = grown.run(then | {"numbers": {"north": 1, "plaza": 0}})
+        self.assertEqual((done.problems, {row[0] for row in done.totals}), ([], {"north", "plaza"}))
 
     def test_18_two_files_that_changed_places_are_red(self):
         story, one = self.two_runs()
@@ -517,12 +551,12 @@ class Files(Lab):
         first, last = feed.micros("2000-01-01T00:00:00"), feed.micros("2199-12-31T23:59:59.999999")
         for at_us in ("1", -1, 0, 1, True, 1.5 * first, None, first - 1, last + 1, 10**30):
             with self.subTest(at_us=at_us), self.assertRaises(ValueError):
-                one.run({"at_us": at_us, "numbers": {}})
+                one.run({"at_us": at_us, "numbers": self.named({})})
         for numbers in ({"north": "4"}, {"north": -1}, {"north": None}, {"north": True}, {"north": 4.0}, {"north": 2**53}, {"North": 4}, {"": 4}):
             with self.subTest(numbers=numbers), self.assertRaises(ValueError):
-                one.run({"at_us": first, "numbers": numbers})
+                one.run({"at_us": first, "numbers": self.named(numbers)})
         for at_us in (first, last):
-            self.assertEqual(one.run({"at_us": at_us, "numbers": {"north": 0}}).problems, [])
+            self.assertEqual(one.run({"at_us": at_us, "numbers": self.named({"north": 0})}).problems, [])
 
     def test_18_a_file_that_cannot_be_read_is_red(self):
         """Its name fits, so whoever took it did it in another way."""
@@ -545,17 +579,17 @@ class Files(Lab):
         one.run()
         one.take([story.order(placed="2027-03-11T12:00:00").line])
         for what, closing, said in (
-            ("fewer numbers", {"at_us": first["at_us"] + 1, "numbers": {"north": 3}}, "north: 3 are announced, and 4 were in the closing before"),
-            ("no shop", {"at_us": first["at_us"] + 1, "numbers": {}}, "north: 0 are announced, and 4 were in the closing before"),
-            ("other numbers at the same moment", {"at_us": first["at_us"], "numbers": {"north": 5}}, "north: 5 are announced, and 4 were in the closing before"),
-            ("an earlier moment", {"at_us": first["at_us"] - 1, "numbers": {"north": 4}}, "the closing before was asked at a later moment"),
+            ("fewer numbers", {"at_us": first["at_us"] + 1, "numbers": self.named({"north": 3})}, "north: 3 are announced, and 4 were in the closing before"),
+            ("no shop", {"at_us": first["at_us"] + 1, "numbers": self.named({})}, "north: 0 are announced, and 4 were in the closing before"),
+            ("other numbers at the same moment", {"at_us": first["at_us"], "numbers": self.named({"north": 5})}, "north: 5 are announced, and 4 were in the closing before"),
+            ("an earlier moment", {"at_us": first["at_us"] - 1, "numbers": self.named({"north": 4})}, "the closing before was asked at a later moment"),
         ):
             with self.subTest(what):
                 again = run.Pipeline(shutil.copytree(one.folder, self.place / what), SHOPS, LIMITS)
                 for _ in range(2):
                     self.assertIn(said, again.run(closing).problems)
         # Nobody has to keep to a closing that was wrong itself.
-        self.assertEqual(one.run(story.closing() | {"numbers": {"north": 99}}).problems, ["north: 94 of 99 numbers are missing, the first is 6"])
+        self.assertEqual(one.run(story.closing() | {"numbers": self.named({"north": 99})}).problems, ["north: 94 of 99 numbers are missing, the first is 6"])
         self.assertEqual(one.run(first).problems, [])
         self.assertEqual(one.run(story.closing()).problems, [])
 
@@ -612,12 +646,12 @@ class Files(Lab):
         """Something was received before its moment and got its number afterwards. So what was said then was not all."""
         story, one = feed.Story(), self.pipeline()
         one.take([story.order(placed="2027-03-10T12:00:00").line])
-        first = {"at_us": feed.moment("north", "2027-03-12T07:00:00"), "numbers": {"north": 1}}
+        first = {"at_us": feed.moment("north", "2027-03-12T07:00:00"), "numbers": self.named({"north": 1})}
         self.assertEqual(one.run(first).problems, [])
         one.take([story.order(placed="2027-03-10T13:00:00", received="2027-03-11T07:00:00", late=1).line])
         said = ["north: 1 numbers above the announced 1 were received before the closing before"]
         # At the next closing, at the same one, and without any.
-        for closing in (story.closing(feed.moment("north", "2027-03-13T07:00:00")), None, first | {"numbers": {"north": 2}}):
+        for closing in (story.closing(feed.moment("north", "2027-03-13T07:00:00")), None, first | {"numbers": self.named({"north": 2})}):
             self.assertIn(said[0], one.run(closing).problems)
         # What was received at its moment or later is another matter.
         story, one = feed.Story(), self.pipeline("other")
@@ -649,9 +683,9 @@ class Files(Lab):
         with unittest.mock.patch.object(run, "now_us", lambda: at_us):
             for ahead in (300_000_000, 300_000_001, 3_600_000_000):
                 with self.subTest(ahead=ahead), self.assertRaises(ValueError):
-                    self.pipeline(f"ahead {ahead}").run({"at_us": at_us + ahead, "numbers": {}})
+                    self.pipeline(f"ahead {ahead}").run({"at_us": at_us + ahead, "numbers": self.named({})})
             for ahead in (299_999_999, 1, 0, -3_600_000_000):
-                self.assertEqual(self.pipeline(f"ahead {ahead}").run({"at_us": at_us + ahead, "numbers": {}}).problems, [])
+                self.assertEqual(self.pipeline(f"ahead {ahead}").run({"at_us": at_us + ahead, "numbers": self.named({})}).problems, [])
         self.assertLess(abs(NOW_US() - int(time.time() * 1_000_000)), 60_000_000)
 
     def test_07_what_waits_may_change_and_nothing_else(self):

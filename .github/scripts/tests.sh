@@ -11,8 +11,11 @@ for test in readme told hold red reader line days rules rows raw storm pipe tota
   build/venv/bin/python -B "tests/test_$test.py" --verbose
 done
 build/venv/bin/python -B tests/looks.py | tee build/public/reader.md
-build/venv/bin/python -B tests/show.py | tee build/public/totals.md
+# It ends red if something in it does not fit, and then it is all the more needed in the summary.
+shown=0
+build/venv/bin/python -B tests/show.py | tee build/public/totals.md || shown=$?
 [ -z "${GITHUB_STEP_SUMMARY:-}" ] || cat build/public/reader.md build/public/totals.md >> "$GITHUB_STEP_SUMMARY"
+[ "$shown" = 0 ] || exit "$shown"
 # Only on GitHub's runners, which have Docker and are thrown away afterwards.
 [ -z "${GITHUB_ACTIONS:-}" ] || bash .github/scripts/kafka.sh
 

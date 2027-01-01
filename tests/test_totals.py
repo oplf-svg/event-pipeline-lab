@@ -370,7 +370,9 @@ class Totals(Lab):
                 pipeline.take([story.order().line])
                 self.assertEqual(pipeline.run(story.closing(moment("north", "2027-03-12T05:00:00"))).problems, [])
                 pipeline.shops = SHOPS | {"island": [[first, "Europe/London"]]}
-                done = pipeline.run(story.closing(moment("north", "2027-03-12T07:00:00")))
+                closing = story.closing(moment("north", "2027-03-12T07:00:00"))
+                closing["numbers"]["island"] = 0
+                done = pipeline.run(closing)
                 self.assertEqual((bool(done.problems), done.totals is None), (red, red), done.problems)
                 self.assertTrue(all("would have been made before the last closing" in problem for problem in done.problems))
 
@@ -447,11 +449,11 @@ class Totals(Lab):
             with self.subTest(what), tempfile.TemporaryDirectory() as folder:
                 story, pipeline = Story(), run.Pipeline(folder, SHOPS, LIMITS)
                 pipeline.take([story.order().line, story.order().line])
-                done = pipeline.run({"at_us": moment("north", "2027-03-12T07:00:00"), "numbers": closing})
+                done = pipeline.run({"at_us": moment("north", "2027-03-12T07:00:00"), "numbers": dict.fromkeys(SHOPS, 0) | closing})
                 self.assertEqual((len(done.problems), done.totals, (pipeline.folder / "totals").exists()), (1, None, False))
                 self.assertEqual(opinion.differences(folder, SHOPS, LIMITS), ["no run has published totals"])
                 # And the next one, with the right numbers, is fine: four days each in London and Madrid. In New York it is still night.
-                self.assertEqual(len(pipeline.run({"at_us": moment("north", "2027-03-12T07:00:00"), "numbers": {"north": 2}}).totals), 4 + 4 + 3)
+                self.assertEqual(len(pipeline.run({"at_us": moment("north", "2027-03-12T07:00:00"), "numbers": dict.fromkeys(SHOPS, 0) | {"north": 2}}).totals), 4 + 4 + 3)
 
     def test_25_what_was_published_stays(self):
         def first_run(folder):

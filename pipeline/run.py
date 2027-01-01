@@ -67,13 +67,16 @@ def now_us():
     return time.time_ns() // 1000
 
 
-def check_closing(closing):
-    """It comes from another program. Five minutes are between the clocks of two machines, and no closing is asked before its moment."""
+def check_closing(closing, shops):
+    """It comes from another program. Five minutes are between the clocks of two machines, and no closing is asked before its moment.
+    It has to name every shop: one that it left out would get totals that say nothing was ordered, and nobody would have said so."""
     at_us, numbers = closing["at_us"], closing["numbers"]
     if type(at_us) is not int or not line.FIRST_US <= at_us < min(line.LAST_US, now_us() + 300_000_000):
         raise ValueError("this is no moment for a closing, or it has not come yet")
     if any(type(n) is not int or not 0 <= n < 2**53 or not line.NAME.fullmatch(shop) for shop, n in numbers.items()):
         raise ValueError("these are no numbers of shops")
+    if left_out := sorted(shops.keys() - numbers.keys()):
+        raise ValueError(f"the closing leaves out: {', '.join(left_out)}. Where nothing was announced it has to say 0")
 
 
 def arrived(lines):
@@ -280,7 +283,7 @@ class Pipeline:
 
     def run(self, closing=None, witness=None):
         if closing is not None:
-            check_closing(closing)
+            check_closing(closing, self.shops)
         past = self._past()
         # A run can die after its list was written and before anybody has seen its witness. Then the one before it is still there.
         if witness is not None and witness not in ["", *(print_of_it for print_of_it, _ in past)][-2:]:
@@ -386,7 +389,7 @@ class Pipeline:
             raise Red("the last list was written by another version of the program or with other clock rules, and no witness has seen it")
         try:
             if last["closing"] is not None:
-                check_closing(last["closing"])
+                check_closing(last["closing"], last["shops"])
         except Exception:
             raise Red("the last list has a closing that is none, or whose moment has not come by the clock of this machine") from None
         try:

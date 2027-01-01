@@ -18,8 +18,10 @@ used id. It is sent at least once, and the same bytes each time.
 - `received_at` is when the event was received for the first time, by the clock of the database.
 - A **closing** is asked from the database and does not come with the lines: a moment, and for each shop the last `n` of everything
   that was received before it, the **announced** number. It may only be asked when all of that has its number.
-- A shop that a closing does not name has 0 announced. If none of its lines are here, its totals say that nothing was ordered, and are
-  published. A closing that was wrong about it shows only when a line arrives that was received before it: from then on every run is red.
+- A closing names every shop that has a clock, with 0 where nothing was announced. One that leaves a shop out is refused, and the
+  message names it: otherwise its totals would say that nothing was ordered, and nobody had said so.
+- A shop that is added to the settings is in no closing of before. Each list keeps its own shops and is judged by them, also when it
+  is worked out once more. From then on a closing has to name the new one, and for the closings of before it had 0.
 
 ## One verdict for each line
 
@@ -141,7 +143,7 @@ Each row is about a line with which nothing else is wrong.
 | 23 | Two or three different lines with one number, also behind a missing one | Red. They and their copies are bad, and what stands behind them waits instead of being judged without them |
 | 24 | A feed comes under two shops | Red |
 | 25 | A limit, a clock or a rule is changed so that something that was said, or a total that was published, would be another one | Red, until it is as it was: at once if it is a verdict, at the next closing if it is a total. Nothing is published |
-| 26 | A closing announces less than one before it that was not red, was asked too early, or its moment is five minutes ahead or more | Red, or refused |
+| 26 | A closing announces less than one before it that was not red, was asked too early, its moment is five minutes ahead or more, or it leaves out a shop | Red, or refused |
 | 27 | Whoever takes lines from the stream dies at any moment, or a broker does. The stream brings lines twice and in another order | Nothing that was accepted is lost. What comes twice is a duplicate. What not enough copies have is not accepted, and the sender says so |
 | 28 | The stream forgets a part of what it has | Missing. Sent again, all is as if nothing had happened |
 | 29 | All brokers begin again without their disks, and look healthy | All of it is missing. Nothing is published |

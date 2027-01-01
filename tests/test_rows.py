@@ -108,7 +108,7 @@ class Rows(Lab):
         for minute in (0, 1, 2, 3, 4):
             story.order(placed=f"2027-03-10T12:0{minute}:00")
         arrived, at = deliver(story), moment("north", "2027-03-10T12:02:02")
-        self.assertEqual(story.closing(at)["numbers"], {"north": 2})
+        self.assertEqual(story.closing(at)["numbers"], {"north": 2, "plaza": 0, "harbour": 0})
         for what, these, said in (
             ("all of it", arrived, []),
             ("what came before", arrived[:2], []),
@@ -118,7 +118,7 @@ class Rows(Lab):
             with self.subTest(what):
                 self.assertEqual(self.judged(these, story.closing(at))[1], said)
         # At the very moment it was asked it is not before any more.
-        self.assertEqual(story.closing(at + 1)["numbers"], {"north": 3})
+        self.assertEqual(story.closing(at + 1)["numbers"], {"north": 3, "plaza": 0, "harbour": 0})
         self.assertEqual(self.judged(arrived, story.closing(at + 1) | {"numbers": {"north": 2}})[1], ["north: 1 numbers above the announced 2 were received before the closing"])
 
     def test_03_a_line_is_doubled(self):

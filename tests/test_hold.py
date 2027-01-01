@@ -12,7 +12,7 @@ NOT_PLAIN = "Not to be merged yet: HOLD is not a plain file."
 
 
 class Hold(unittest.TestCase):
-    def go(self, files):
+    def go(self, files, stand_in="", env=()):
         """Starts the real script from another folder, with a stand-in for Python. What it says after everything else has run."""
         with tempfile.TemporaryDirectory() as folder:
             root = pathlib.Path(folder)
@@ -21,16 +21,18 @@ class Hold(unittest.TestCase):
             python.parent.mkdir(parents=True)
             shutil.copy(ROOT / ".github" / "scripts" / "tests.sh", scripts)
             (scripts / "prepare.sh").write_text("")
-            python.write_text("#!/bin/sh\necho has run\n")
+            python.write_text(f"#!/bin/sh\necho has run\n{stand_in}\n")
             python.chmod(0o755)
             for name, text in files.items():
                 path = root / name
                 path.parent.mkdir(exist_ok=True)
                 path.symlink_to(text[2:]) if text.startswith("->") else path.write_text(text)
-            done = subprocess.run(["bash", str(scripts / "tests.sh")], cwd="/", env={"PATH": os.environ["PATH"]}, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+            done = subprocess.run(["bash", str(scripts / "tests.sh")], cwd="/", env={"PATH": os.environ["PATH"], **{name: str(root / value) for name, value in env}}, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
             *before, last = done.stdout.splitlines()
             self.assertGreater(len(before), 5)
             self.assertEqual(set(before), {"has run"})
+            summary = root / "summary.md"
+            self.summary = summary.read_text() if summary.exists() else None
             return done.returncode, last
 
     def test_a_branch_that_has_to_wait_is_red_in_the_end(self):
@@ -45,6 +47,14 @@ class Hold(unittest.TestCase):
 
     def test_a_folder_makes_it_wait(self):
         self.assertEqual(self.go({"HOLD/x": "x"}), (1, NOT_PLAIN))
+
+    def test_a_page_that_ends_red_still_stands_in_the_summary(self):
+        """And the script ends as the program did that writes the page."""
+        red = 'case "$*" in *show.py) exit 7 ;; esac'
+        self.assertEqual(self.go({}, red, [("GITHUB_STEP_SUMMARY", "summary.md")]), (7, "has run"))
+        self.assertEqual(self.summary, "has run\nhas run\n")
+        self.assertEqual(self.go({}, env=[("GITHUB_STEP_SUMMARY", "summary.md")]), (0, "has run"))
+        self.assertEqual(self.summary, "has run\nhas run\n")
 
     def test_only_that_file_makes_it_wait(self):
         self.assertEqual(self.go({}), (0, "has run"))
