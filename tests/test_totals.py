@@ -316,6 +316,37 @@ class Totals(Lab):
             self.assertIn("1 orders are booked at a wrong moment, the first is at place 2", done.problems)
             self.assertIsNone(done.totals)
 
+    def test_00_an_engine_that_has_other_days_publishes_nothing(self):
+        """Its verdicts, what it books and its totals all fit each other. Only the day is not the one in which the order was placed."""
+        midnight = moment("north", "2027-03-10T11:00:00")
+
+        class Engine(engine.Sqlite):
+            def table(self, name, columns, rows):
+                rows = list(rows)
+                if name == "shop_days":
+                    # For this engine 10 March ends at 11 in the morning, and 11 March begins then.
+                    rows = [(*row[:3], midnight, *row[4:]) if row[:2] == ("north", "2027-03-10") else (*row[:2], midnight, *row[3:]) if row[:2] == ("north", "2027-03-11") else row for row in rows]
+                super().table(name, columns, rows)
+
+        with tempfile.TemporaryDirectory() as folder:
+            story, pipeline = Story(), run.Pipeline(folder, SHOPS, LIMITS, Engine)
+            pipeline.take([story.order(placed="2027-03-10T10:00:00").line, story.order(placed="2027-03-10T12:00:00").line])
+            done = pipeline.run(story.closing(moment("north", "2027-03-13T07:00:00")))
+            self.assertIn("1 orders are on a wrong day, the first is at place 2", done.problems)
+            self.assertEqual((done.totals, (pipeline.folder / "totals").exists()), (None, False))
+
+    def test_the_page_of_a_run_ends_red_when_something_does_not_fit(self):
+        """It ends with 1 if the second opinion differs or a total cannot be traced."""
+        for what, patch, code, said in (
+            ("all is well", "", 0, "says the same of every total"),
+            ("a difference", "opinion.differences = lambda *_: ['one differs']", 1, "one differs"),
+            ("a total that does not fit", "trace.trace = lambda *_: (False, ['IT DOES NOT FIT: cents'])", 1, "IT DOES NOT FIT: cents"),
+        ):
+            with self.subTest(what):
+                program = f"import runpy, sys\nsys.path[:0] = ['.', 'tests']\nfrom second import opinion, trace\n{patch}\nrunpy.run_path('tests/show.py', run_name='__main__')\n"
+                done = subprocess.run([sys.executable, "-B", "-c", program], cwd=ROOT, capture_output=True, text=True)
+                self.assertEqual((done.returncode, done.stderr, said in done.stdout), (code, "", True))
+
     def test_25_what_differs_from_what_was_published(self):
         rows = [["north", "2027-03-10", 1, 1000, 2, 300, 8, "a" * 64], ["plaza", "2027-03-10", 1, 1001, 0, 0, 0, NOTHING]]
         self.assertEqual((run.differ((rows, 2000), rows), run.differ(None, rows)), ([], []))

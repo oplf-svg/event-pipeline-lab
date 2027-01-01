@@ -1,4 +1,4 @@
-"""Shows what one run says: of a made-up story, always the same one."""
+"""Shows what one run says: of a made-up story, always the same one. It ends with 1 if something in it does not fit."""
 
 import collections
 import tempfile
@@ -11,7 +11,8 @@ from second import opinion, trace
 SHOPS = {"north": [["2027-03-08", "Europe/London"]], "plaza": [["2027-03-08", "Europe/Madrid"]], "harbour": [["2027-03-08", "America/New_York"]]}
 
 
-def shown():
+def shown(wrong):
+    """What there is to read, piece by piece. Whatever does not fit is also put into "wrong"."""
     story = feed.everything(7, 400, opened="2027-03-08")
     arrived = feed.deliver(story, doubled=0.2, broken=0.1, shuffled=True)
     with tempfile.TemporaryDirectory() as folder:
@@ -19,6 +20,7 @@ def shown():
         pipeline.take([delivery.line for delivery in arrived])
         done = pipeline.run(story.closing(moment("north", "2027-05-01T12:00:00")))
         both = opinion.differences(folder, SHOPS, LIMITS)
+        wrong += [*done.problems, *both]
         counted = done.counts["all"]
         yield "## What one run says\n"
         yield "A made-up story over three weeks, with late, early, old, unreadable and repeated orders, delivered in any order, doubled and spoiled.\n"
@@ -36,8 +38,11 @@ def shown():
         most = collections.Counter(row[:2] for row in done.totals).most_common(1)[0][0]
         for row in [row for row in done.totals if row[:2] == most]:
             good, words = trace.trace(opinion.Published(folder), *row[:3], LIMITS)
+            wrong += [] if good else [words[-1]]
             yield "\n```text\n" + "\n".join(words) + "\n```"
 
 
 if __name__ == "__main__":
-    print("\n".join(shown()))
+    wrong = []
+    print("\n".join(shown(wrong)))
+    raise SystemExit(bool(wrong))

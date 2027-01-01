@@ -361,6 +361,9 @@ class Files(Lab):
         real, written = os.fsync, []
 
         def dies(file):
+            # The names of the folders are asked for before. It dies at the file.
+            if stat.S_ISDIR(os.fstat(file).st_mode):
+                return real(file)
             written.append(os.fstat(file).st_size)
             raise KeyboardInterrupt
 
@@ -377,16 +380,31 @@ class Files(Lab):
         real, asked = os.fsync, []
 
         def fsync(place):
-            everything = [self.place, *self.place.rglob("*")]
-            (which,) = (found.relative_to(self.place) for found in everything if os.path.samestat(os.stat(found), os.fstat(place)))
+            # Also the one above all this: the name of a folder that was there already stands in it.
+            everything = [self.place.parent, self.place, *self.place.rglob("*")]
+            (which,) = (found.relative_to(self.place, walk_up=True) for found in everything if os.path.samestat(os.stat(found), os.fstat(place)))
             asked.append(("a file" if stat.S_ISREG(os.fstat(place).st_mode) else str(which), [found.name for found in everything if found.is_file() and found.name in "12"]))
             real(place)
 
         with unittest.mock.patch.object(os, "fsync", fsync):
             store.put(self.place / "new" / "raw" / "1", b"first")
             store.put(self.place / "new" / "raw" / "2", b"second")
-        self.assertEqual(asked[:4], [(".", []), ("new", []), ("a file", []), ("new/raw", ["1"])])
-        self.assertEqual([(what, sorted(there)) for what, there in asked[4:]], [("a file", ["1"]), ("new/raw", ["1", "2"])])
+        self.assertEqual(asked[:5], [("..", []), (".", []), ("new", []), ("a file", []), ("new/raw", ["1"])])
+        # The folder is there for the second one, and its name is asked for again: who made it may not have done that yet.
+        self.assertEqual([(what, sorted(there)) for what, there in asked[5:]], [("new", ["1"]), ("a file", ["1"]), ("new/raw", ["1", "2"])])
+
+    def test_21_a_folder_that_somebody_else_has_made_is_asked_for_as_well(self):
+        """Another program made it a moment ago, and has not asked for its name yet. A power failure would take the folder and all in it."""
+        real, asked = os.fsync, []
+        (self.place / "raw").mkdir()
+
+        def fsync(place):
+            asked.append("a file" if stat.S_ISREG(os.fstat(place).st_mode) else "above" if os.path.samestat(os.fstat(place), os.stat(self.place)) else "the folder")
+            real(place)
+
+        with unittest.mock.patch.object(os, "fsync", fsync):
+            store.put(self.place / "raw" / "1", b"first")
+        self.assertEqual(asked, ["above", "a file", "the folder"])
 
     def test_18_two_files_that_changed_places_are_red(self):
         story, one = self.two_runs()

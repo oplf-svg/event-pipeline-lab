@@ -18,6 +18,8 @@ used id. It is sent at least once, and the same bytes each time.
 - `received_at` is when the event was received for the first time, by the clock of the database.
 - A **closing** is asked from the database and does not come with the lines: a moment, and for each shop the last `n` of everything
   that was received before it, the **announced** number. It may only be asked when all of that has its number.
+- A shop that a closing does not name has 0 announced. If none of its lines are here, its totals say that nothing was ordered, and are
+  published. A closing that was wrong about it shows only when a line arrives that was received before it: from then on every run is red.
 
 ## One verdict for each line
 
@@ -79,8 +81,9 @@ make them: [booked](../rules/booked.sql), [versions](../rules/versions.sql) and 
 - A total says how many orders, their cents, the fee, at which of these moments its version was made, and the **fingerprint** of exactly the
   lines that are in it: the SHA-256 of their fingerprints, sorted, with a line break between them and none behind the last.
 - The fee is made up: 2.5% of a total, rounded once, half up.
-- The run works out from the verdicts and the lines, without SQL, which versions each day has to have, and the orders, cents, fee and
-  fingerprint of each. It publishes nothing that it has not worked out itself.
+- Which lines are valid orders, the run takes from the verdicts. All else of a total it works out once more from the lines, without SQL:
+  the day of each order, which versions each day has to have, and the orders, cents, fee and fingerprint of each. If a total says
+  anything else, nothing is published.
 - **What was published stays.** A later run adds versions that were made after the last closing that published something, and changes none.
   Otherwise it is red, and a red run publishes nothing. So a shop can only be added with days that have not closed yet.
 
@@ -89,7 +92,9 @@ It shares the files, the settings and the list of clock rules, and lets DuckDB o
 names, also those that came after the totals were made, so it sees a total that a closing asked too early left wrong. It takes no witness:
 whoever can rewrite the raw files, the lists and the totals together is seen only by the witness that the pipeline asks for.
 `python second/opinion.py FOLDER` says how many differences there are and the first 50, also if a line is missing that was announced.
-`python second/trace.py FOLDER SHOP DAY VERSION` names the lines that are in a total and adds them up, with the same settings.
+`python second/trace.py FOLDER SHOP DAY VERSION` names the lines that are in a total and adds them up, with the same settings. Which
+lines those are it takes from what the pipeline has booked, so by itself it does not show that they belong there. The second opinion
+works that out on its own, and compares the fingerprint of exactly these lines.
 
 ## Files
 

@@ -387,8 +387,9 @@ EVERY_ONE = [
     wrong(TESTS, "hold.any_name", "Any file that begins like it makes it wait", "hold:only_that_file_makes_it_wait", ("if [ -f HOLD ] && [ ! -L HOLD ]; then", "if ls HOLD* > /dev/null 2>&1 && [ ! -d HOLD ] && [ ! -L HOLD ]; then")),
     wrong(STORE, "store.not_on_disk", "Nobody asks whether a file is on the disk", "raw:21_what_was_kept_survives_a_power_failure", ("            os.fsync(file.fileno())\n", "")),
     wrong(STORE, "store.no_name_on_disk", "Nobody asks whether the name of a file is on the disk", "raw:21_what_was_kept_survives_a_power_failure", ("        os.link(part, path)\n        on_disk(path.parent)\n", "        os.link(part, path)\n")),
-    wrong(STORE, "store.no_folder_on_disk", "Nobody asks whether the name of a new folder is on the disk", "raw:21_what_was_kept_survives_a_power_failure", ("        on_disk(folder.parent)\n", "")),
-    wrong(STORE, "store.other_folder", "The folder itself is asked for, and not the one in which its name stands", "raw:21_what_was_kept_survives_a_power_failure", ("        on_disk(folder.parent)\n", "        on_disk(folder)\n")),
+    wrong(STORE, "store.no_folder_on_disk", "Nobody asks whether the name of a new folder is on the disk", "raw:21_what_was_kept_survives_a_power_failure", ("    on_disk(folder.parent)\n", "")),
+    wrong(STORE, "store.other_folder", "The folder itself is asked for, and not the one in which its name stands", "raw:21_what_was_kept_survives_a_power_failure", ("    on_disk(folder.parent)\n", "    on_disk(folder)\n")),
+    wrong(STORE, "store.only_new_folders", "The name of a folder that somebody else has made is not asked for", "raw:21_a_folder_that_somebody_else_has_made_is_asked_for_as_well", ("    on_disk(folder.parent)\n", "        on_disk(folder.parent)\n")),
     wrong(STORE, "store.only_the_last", "Only the last of several new folders is asked for", "raw:21_what_was_kept_survives_a_power_failure", ("        made(folder.parent)\n", "        folder.parent.mkdir(parents=True, exist_ok=True)\n")),
     wrong(STORE, "store.any_end", "The last line needs no end", "raw:18_a_file_that_cannot_be_read_is_red", ("    if rest:\n", "    if False:\n")),
 ]

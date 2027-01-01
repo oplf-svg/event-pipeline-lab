@@ -18,6 +18,7 @@ def wrong(file, name, what, noticed_by, *changes):
 
 BOOKED, VERSIONS, TOTALS = "rules/booked.sql", "rules/versions.sql", "rules/totals.sql"
 DAYS, RUN, ENGINE, SECOND, TRACE = "pipeline/days.py", "pipeline/run.py", "pipeline/engine.py", "second/opinion.py", "second/trace.py"
+SHOW, PAGE = "tests/show.py", "the_page_of_a_run_ends_red_when_something_does_not_fit"
 LATE, BETWEEN, EARLY = "09_a_late_order_makes_a_new_version_and_the_old_one_stays", "09_what_comes_late_before_one_closing_is_one_version", "09_an_order_that_is_early_belongs_to_its_own_day"
 FEE, LARGE = "14_the_fee_is_rounded_once_and_half_a_cent_is_a_whole_one", "14_large_sums_stay_whole"
 EMPTY, ANYWHERE = "19_a_day_without_orders_has_a_total_that_says_so", "19_a_day_without_orders_wherever_the_shop_is"
@@ -108,6 +109,9 @@ EVERY_ONE = [
     wrong(DAYS, "days.booked_a_moment_later", "For the run nothing is late at the moment when a day closes", f"{LATE} {RIGHT}", ("<= received_us:", "< received_us:")),
     # What is published.
     wrong(RUN, "run.publishes_red", "Totals that nobody can vouch for are published", f"{NOBODY} {ENGINES}", ("if closing is not None and not found:", "if closing is not None:")),
+    wrong(RUN, "run.any_day", "Nobody asks whether an order is on the day on which it was placed", "00_an_engine_that_has_other_days_publishes_nothing", ('if wrong := sorted(row.place for row in valid if placed[row.place] is None', 'if wrong := sorted(row.place for row in [] if placed[row.place] is None')),
+    wrong(DAYS, "days.day_a_moment_later", "For the run a day has not begun at midnight", f"test_days.Days.test_13_the_day_of_a_moment_is_the_day_of_the_rows {CLOCKS}", ("_at(zones, day) <= us:", "_at(zones, day) < us:")),
+    wrong(DAYS, "days.day_not_ahead", "For the run no clock is ahead of UTC", "test_days.Days.test_13_the_day_of_a_moment_is_the_day_of_the_rows", ("day = _date(us) + ONE", "day = _date(us)")),
     wrong(RUN, "run.balance", "Nobody asks whether the totals can be right", f"{ENGINES} {LOST}", ('found + unbalanced(came, rows, booked, totals, closing["at_us"], shops, limits["closes_at"], limits["fee_per_mille"]) + differ', "found + differ")),
     wrong(RUN, "run.balance_at_six", "Whoever asks whether the totals can be right has an hour of their own", HOUR, ('closing["at_us"], shops, limits["closes_at"], limits["fee_per_mille"])', 'closing["at_us"], shops, "06:00", limits["fee_per_mille"])')),
     wrong(RUN, "run.balance_fee", "Whoever asks whether the totals can be right has a fee of their own", ANY_FEE, ('shops, limits["closes_at"], limits["fee_per_mille"])', 'shops, limits["closes_at"], 25)')),
@@ -213,6 +217,9 @@ EVERY_ONE = [
     wrong(SECOND, "second.short_ids", "In the second opinion an id has two letters at least", LINES, ("not 1 <= len(event_id) <= 100", "not 2 <= len(event_id) <= 100")),
     wrong(SECOND, "second.null", "A line that is nothing breaks the second opinion", LINES, ('if kind != "object" or list(root) != ["v",', 'if list(root) != ["v",')),
     # Whoever asks for the lines of a total.
+    wrong(SHOW, "show.exit", "The page of a run ends well whatever it found", PAGE, ("raise SystemExit(bool(wrong))", "raise SystemExit(0)")),
+    wrong(SHOW, "show.any_difference", "The page of a run ends well although the second opinion differs", PAGE, ("wrong += [*done.problems, *both]", "wrong += done.problems")),
+    wrong(SHOW, "show.any_trace", "The page of a run ends well although a total does not fit", PAGE, ("wrong += [] if good else [words[-1]]", "wrong += []")),
     wrong(TRACE, "trace.always_fits", "Every total fits", FITS, ("if one != other]", "if one is other is None]")),
     wrong(TRACE, "trace.fee_of_the_run", "Whoever asks takes the fee from the run's list", REPO_FEE, ("opinion.fee_of(sums, limits)", 'opinion.fee_of(sums, published.said["limits"])')),
     wrong(TRACE, "trace.any_fee", "Whoever asks does not see another fee", FITS, ("if one != other]", 'if one != other and name != "fee"]')),

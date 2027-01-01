@@ -74,6 +74,17 @@ def closed(zones, until_us, closes_at):
         day += ONE
 
 
+def day_of(zones, us):
+    """The day of a shop in which a moment lies: the last one that has begun. None before the first."""
+    # On no clock on earth it is more than one day later than in UTC.
+    day = _date(us) + ONE
+    while _zone(zones, day):
+        if _at(zones, day) <= us:
+            return day.isoformat()
+        day -= ONE
+    return None
+
+
 def booked(zones, shop_day, received_us, closes_at):
     """When an order of a day is booked: when its day is closed, or if it came later, when the next one is closed after that."""
     hour, day = datetime.time.fromisoformat(closes_at), datetime.date.fromisoformat(shop_day)

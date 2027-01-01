@@ -104,6 +104,18 @@ class Days(Lab):
             self.assertEqual([row[0] for row in found].count("east"), 1)
             self.assertEqual(sorted(row[0] for row in found), ["east", "moved", "west"], f"hour {hour}")
 
+    def test_13_the_day_of_a_moment_is_the_day_of_the_rows(self):
+        """The run asks for the day of one moment, and the rules look into the rows. Both say the same at each end of a day."""
+        shops = {
+            "east": [["2027-02-01", "Pacific/Kiritimati"]], "west": [["2027-02-01", "Pacific/Pago_Pago"]],
+            "moved": [["2027-02-01", "Europe/London"], ["2027-02-10", "America/New_York"]], "summer": [["2027-02-01", "America/Havana"]],
+        }
+        for shop, day, begins, ends, _, _ in days_of(shops, "2027-02-01T00:00Z", "2027-04-01T00:00Z"):
+            with self.subTest(shop=shop, day=day):
+                self.assertEqual([days.day_of(shops[shop], us) for us in (begins, ends - 1)], [day, day])
+                if day == "2027-02-01":
+                    self.assertIsNone(days.day_of(shops[shop], begins - 1))
+
     def test_no_moment_no_day(self):
         self.assertEqual(list(days.rows(SHOPS | {"old": [["1960-01-01", "Europe/London"]]}, [], "06:00")), [])
 

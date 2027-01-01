@@ -217,11 +217,15 @@ def _changed(rows, numbers, closing, rows_before, closing_before):
 
 
 def unbalanced(came, rows, booked, totals, at_us, shops, closes_at, fee_per_mille):
-    """Why these totals cannot be right. It is worked out from the verdicts and the lines, and in another way than the rules do it:
-    for each day of each shop which versions there are, and the orders, cents, fee and fingerprint of each."""
+    """Why these totals cannot be right. Which lines are valid orders, the verdicts say. All else of a total is worked out here, in
+    another way than the rules do it: the day of each order, for each day of each shop which versions there are, and the orders, cents,
+    fee and fingerprint of each."""
     valid, prints = [row for row in rows if row.verdict == "valid"], {one.place: one.line_print for one in came}
     if sorted(tuple(row[:6]) for row in booked) != [(row.place, row.shop, row.n, row.shop_day, row.cents, prints[row.place]) for row in valid]:
         return ["what is booked is not what is valid"]
+    placed = {one.place: one.placed_us for one in came}
+    if wrong := sorted(row.place for row in valid if placed[row.place] is None or days.day_of(shops[row.shop], placed[row.place]) != row.shop_day):
+        return [f"{len(wrong)} orders are on a wrong day, the first is at place {wrong[0]}"]
     moments, found, wanted = {row[0]: row[6] for row in booked}, [], {}
     right = {row.place: days.booked(shops[row.shop], row.shop_day, row.received_us, closes_at) for row in valid}
     if wrong := sorted(place for place, us in right.items() if moments[place] != us):

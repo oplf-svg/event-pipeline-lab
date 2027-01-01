@@ -1,5 +1,8 @@
 """Shows which raw lines are in a total, adds them up once more, and says whether it fits.
 
+Which lines those are it takes from what the pipeline has booked. So by itself it does not show that they belong there: the second
+opinion works that out on its own, and compares the fingerprint of exactly these lines.
+
     python second/trace.py FOLDER SHOP DAY VERSION
 """
 
