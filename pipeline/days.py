@@ -1,4 +1,4 @@
-"""The days of a shop as rows: from when, until when, and when a day is closed.
+"""The days of a shop as rows: from when, until when, when the day before was closed, and when it is closed itself.
 
 The rules in SQL only compare whole numbers. So a day with 23 hours is a row like any other, and no engine needs rules for clocks
 of its own.
@@ -47,16 +47,54 @@ def _clocks():
     return zoneinfo.available_timezones()
 
 
-def rows(shops, moments, closes_at):
-    """shop, day, from, to, closes: for every day in which one of the moments can lie. They are microseconds since 1970, and "to"
-    belongs to the next day."""
+def rows(shops, moments, closes_at, until_us=None):
+    """shop, day, from, to, closed before, closes: for every day in which one of the moments can lie, and with "until" for every day
+    since the shop is there. They are microseconds since 1970, and "to" belongs to the next day."""
     hour = datetime.time.fromisoformat(closes_at)
-    dates = {line.EPOCH.date() + (us // DAY_US) * ONE for us in moments}
-    # On no clock on earth it is more than one day earlier or later than in UTC.
-    for day in sorted({date + step * ONE for date in dates for step in (-1, 0, 1)}):
-        for shop, zones in shops.items():
+    dates = {_date(us) for us in moments}
+    # On no clock on earth it is more than one day earlier or later than in UTC. And what is received before a day is closed can be
+    # received on the next one.
+    dates = {date + step * ONE for date in dates for step in (-2, -1, 0, 1)}
+    for shop, zones in shops.items():
+        mine = set(dates)
+        if until_us is not None:
+            first = datetime.date.fromisoformat(min(since for since, _ in zones))
+            mine |= {first + step * ONE for step in range((_date(until_us) - first).days + 1)}
+        for day in sorted(mine):
             if _zone(zones, day):
-                yield shop, day.isoformat(), _at(zones, day, datetime.time()), _at(zones, day + ONE, datetime.time()), _at(zones, day + ONE, hour)
+                following = day + ONE
+                yield shop, day.isoformat(), _at(zones, day), _at(zones, following), _at(zones, day, hour), _at(zones, following, hour)
+
+
+def closed(zones, until_us, closes_at):
+    """Each day of a shop that is closed by then, and when that was."""
+    hour, day = datetime.time.fromisoformat(closes_at), datetime.date.fromisoformat(min(since for since, _ in zones))
+    while (closes := _at(zones, day + ONE, hour)) <= until_us:
+        yield day.isoformat(), closes
+        day += ONE
+
+
+def day_of(zones, us):
+    """The day of a shop in which a moment lies: the last one that has begun. None before the first."""
+    # On no clock on earth it is more than one day later than in UTC.
+    day = _date(us) + ONE
+    while _zone(zones, day):
+        if _at(zones, day) <= us:
+            return day.isoformat()
+        day -= ONE
+    return None
+
+
+def booked(zones, shop_day, received_us, closes_at):
+    """When an order of a day is booked: when its day is closed, or if it came later, when the next one is closed after that."""
+    hour, day = datetime.time.fromisoformat(closes_at), datetime.date.fromisoformat(shop_day)
+    while (closes := _at(zones, day + ONE, hour)) <= received_us:
+        day += ONE
+    return closes
+
+
+def _date(us):
+    return line.EPOCH.date() + (us // DAY_US) * ONE
 
 
 def _zone(zones, day):
@@ -65,7 +103,7 @@ def _zone(zones, day):
     return begun[-1] if begun else None
 
 
-def _at(zones, day, time):
+def _at(zones, day, time=datetime.time()):
     return _moment(_zone(zones, day), day, time)
 
 

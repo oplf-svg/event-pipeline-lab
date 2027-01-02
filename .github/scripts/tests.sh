@@ -7,11 +7,15 @@ bash .github/scripts/prepare.sh
 # Here no engine may be missing, and the list of clock rules has to be the pinned one.
 export EVERY_ENGINE=yes
 mkdir -p build/public
-for test in readme told hold red reader line days rules rows raw storm pipe; do
+for test in readme told hold red reader line days rules rows raw storm pipe totals second; do
   build/venv/bin/python -B "tests/test_$test.py" --verbose
 done
 build/venv/bin/python -B tests/looks.py | tee build/public/reader.md
-[ -z "${GITHUB_STEP_SUMMARY:-}" ] || cat build/public/reader.md >> "$GITHUB_STEP_SUMMARY"
+# It ends red if something in it does not fit, and then it is all the more needed in the summary.
+shown=0
+build/venv/bin/python -B tests/show.py | tee build/public/totals.md || shown=$?
+[ -z "${GITHUB_STEP_SUMMARY:-}" ] || cat build/public/reader.md build/public/totals.md >> "$GITHUB_STEP_SUMMARY"
+[ "$shown" = 0 ] || exit "$shown"
 # Only on GitHub's runners, which have Docker and are thrown away afterwards.
 [ -z "${GITHUB_ACTIONS:-}" ] || bash .github/scripts/kafka.sh
 

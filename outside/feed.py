@@ -140,8 +140,9 @@ class Story:
     def closing(self, at=None):
         """What the database of webhook-platform says at a moment, or after everything: how far the numbers of each shop go."""
         if at is None:
-            return {"at_us": max((sent.received_us for sent in self.sent), default=0) + 1, "numbers": dict(self.last)}
-        numbers = collections.Counter()
+            return {"at_us": max((sent.received_us for sent in self.sent), default=0) + 1, "numbers": dict.fromkeys(CHANNELS, 0) | self.last}
+        # Every shop is named, also one of which nothing was received.
+        numbers = collections.Counter(dict.fromkeys(CHANNELS, 0))
         for sent in self.sent:
             if sent.received_us < at:
                 numbers[sent.shop] = max(numbers[sent.shop], sent.n)

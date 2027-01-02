@@ -1,8 +1,8 @@
 # What this has to survive
 
-The claim is: **every total goes back to raw events.** It counts as proven only when tests that could have failed did not. The
-totals come later. This page is about what stands before them: every line that arrived gets one verdict with a reason, and a line
-that did not arrive is missed. The tests, the rules and the code can each be checked against it.
+The claim is: **every total goes back to raw events.** It counts as proven only when tests that could have failed did not. Every line
+that arrived gets one verdict with a reason, a line that did not arrive is missed, and each version of a total is exactly the valid
+orders of its day that were booked by then. The tests, the rules and the code can each be checked against it.
 
 ## A line
 
@@ -18,6 +18,11 @@ used id. It is sent at least once, and the same bytes each time.
 - `received_at` is when the event was received for the first time, by the clock of the database.
 - A **closing** is asked from the database and does not come with the lines: a moment, and for each shop the last `n` of everything
   that was received before it, the **announced** number. It may only be asked when all of that has its number.
+- A closing names every shop that has a clock, with 0 where nothing was announced. One that leaves a shop out is refused, and the
+  message names it: otherwise its totals would say that nothing was ordered, and nobody had said so.
+- A shop that is added to the settings is in no closing of before. Each list keeps its own shops and is judged by them, also when it
+  is worked out once more. From then on a closing has to name the new one, and for the closings of before it had 0:
+  a line of it that was received before the last of them makes the run red.
 
 ## One verdict for each line
 
@@ -68,9 +73,36 @@ Which Kafka it is, is a setting. How many copies have to be in step is up to the
 with the 1 that Kafka begins with, one broker alone may be enough. Kafka forgets the marks of a group in which nobody has been for a while (a
 week, if nobody says anything else). Then all that is still there comes once more, and what was read counts as waiting or forgotten.
 
+## Totals
+
+One or more versions for each shop and each day that has closed, from the first day of the shop on, also if nothing was ordered. Three more files of SQL
+make them: [booked](../rules/booked.sql), [versions](../rules/versions.sql) and [totals](../rules/totals.sql).
+
+- A day closes at 6 in the morning of the next one, by the clock of its shop. What was received before is in the first version of the day.
+- A late order is booked when a day of its shop closes for the first time after it was received, and makes a new version of its own day.
+  What comes late between two of these moments is one version. Every older version stays as it was.
+- A total says how many orders, their cents, the fee, at which of these moments its version was made, and the **fingerprint** of exactly the
+  lines that are in it: the SHA-256 of their fingerprints, sorted, with a line break between them and none behind the last.
+- The fee is made up: 2.5% of a total, rounded once, half up.
+- Which lines are valid orders, the run takes from the verdicts. All else of a total it works out once more from the lines, without SQL:
+  the day of each order, which versions each day has to have, and the orders, cents, fee and fingerprint of each. If a total says
+  anything else, nothing is published. The clock rules are the same code that makes the table of days for the SQL: a fault in them is seen
+  only by the second opinion.
+- **What was published stays.** A later run adds versions that were made after the last closing that published something, and changes none.
+  Otherwise it is red, and a red run publishes nothing. So a shop can only be added with days that have not closed yet.
+
+**The second opinion** makes all totals once more from the raw lines, with a reader of its own, without the rules and without a list of days.
+It shares the files, the settings and the list of clock rules, and lets DuckDB open Parquet. It reads every raw line that the last list
+names, also those that came after the totals were made, so it sees a total that a closing asked too early left wrong. It takes no witness:
+whoever can rewrite the raw files, the lists and the totals together is seen only by the witness that the pipeline asks for.
+`python second/opinion.py FOLDER` says how many differences there are and the first 50, also if a line is missing that was announced.
+`python second/trace.py FOLDER SHOP DAY VERSION` names the lines that are in a total and adds them up, with the same settings. Which
+lines those are it takes from what the pipeline has booked, so by itself it does not show that they belong there. The second opinion
+works that out on its own, and compares the fingerprint of exactly these lines.
+
 ## Files
 
-Raw lines, verdicts, and one list for each run. Lines and verdicts are Parquet or plain text. Each file is written once, all of it or
+Raw lines, verdicts, what is booked, totals, and one list for each run. All but the lists are Parquet or plain text. Each file is written once, all of it or
 nothing. The name of a raw file holds the beginning of its fingerprint, so it shows if its content is another one before it is listed.
 That it is gone before that, or was exchanged together with its name, shows at most by the numbers that are missing then. A list names every file with its
 fingerprint, what it adds up to, the settings, the fingerprints of the rules and the program, and the list before it. The next run looks
@@ -96,33 +128,36 @@ Each row is about a line with which nothing else is wrong.
 | 6 | A body that cannot be read comes twice under one id | Bad once, duplicate once |
 | 7 | Any order of arrival, any batches, any number of runs | The same verdicts. What was once said of a number stays, unless it waits or another line with that number or a lower one comes |
 | 8 | A valid order with a lower number was placed later | Marked as out of order |
-| 9 | An order that is not too old is received when its day is closed already | Valid and late. At 05:59:59.999999 it is not late, at 06:00:00 it is |
+| 9 | An order that is not too old is received when its day is closed already | Valid and late. At 05:59:59.999999 it is not late, at 06:00:00 it is. It makes a new version of its day, and the old one stays |
 | 10 | Nothing arrives here for two days, and then all at once | Late is decided by when webhook-platform received it |
 | 11 | An order from the future or of long ago, or with any moment that can be written | Exactly 5 minutes and exactly 35 days still count. One microsecond more does not |
 | 12 | A day with 23 hours | 22:59:59Z on 28 March 2027 is that day in London, 23:00:00Z is the next |
 | 13 | A day with 25 hours, shops on other clocks, a shop that moves, or that has no clock yet | Every valid order is in exactly one day of its own shop. Before the first day of its shop it is bad. Without any clock the run is red |
-| 14 | Fractions of a cent | *Comes with the totals* |
+| 14 | Fractions of a cent | Only in the fee of a total. 19 cents have none, 20 cents have one: half a cent is a whole one. Ten orders of 10 cents are one sum |
 | 15 | A field that nobody knows, from the middle of a day on | Valid and marked |
 | 16 | A field that is read gets another name, from the middle of a day on | Bad with the reason. Nothing is guessed |
 | 17 | Anything that a body can be | The answer of webhook-platform |
 | 18 | A file or a list that is named by a list that is there is changed, cut, taken away or exchanged, or a raw file is put there whose name does not fit. The last list is neither the one that somebody has seen nor the one after it, or nobody has seen it and it says something else than what comes out | Red, and nothing is listed |
-| 19 | No order at all on a day | *Comes with the totals* |
+| 19 | No order at all on a day | A total that says so: 0 orders, and the fingerprint of nothing |
 | 20 | The same order number on two channels of a shop | Two orders. Twice on one channel, each time in an order that is the first line of its id: the second is bad |
 | 21 | A run dies at any moment, or two run at once | Nothing half written is ever read, and the next run does it. If two in a row die between their list and its witness, or if one does and the program is another one then, a person has to look first |
 | 22 | Something arrives that was received at the moment of the closing or later, with a number above the announced one | It is for the next closing, and may have gaps. At one microsecond before the moment it has to be announced |
 | 23 | Two or three different lines with one number, also behind a missing one | Red. They and their copies are bad, and what stands behind them waits instead of being judged without them |
 | 24 | A feed comes under two shops | Red |
-| 25 | A limit, a clock or a rule is changed so that something that was said would be another thing | Red, until it is as it was |
-| 26 | A closing announces less than one before it that was not red, was asked too early, or its moment is five minutes ahead or more | Red, or refused |
+| 25 | A limit, a clock or a rule is changed so that something that was said, or a total that was published, would be another one | Red, until it is as it was: at once if it is a verdict, at the next closing if it is a total. Nothing is published |
+| 26 | A closing announces less than one before it that was not red, was asked too early, its moment is five minutes ahead or more, or it leaves out a shop | Red, or refused |
 | 27 | Whoever takes lines from the stream dies at any moment, or a broker does. The stream brings lines twice and in another order | Nothing that was accepted is lost. What comes twice is a duplicate. What not enough copies have is not accepted, and the sender says so |
 | 28 | The stream forgets a part of what it has | Missing. Sent again, all is as if nothing had happened |
-| 29 | All brokers begin again without their disks, and look healthy | All of it is missing |
+| 29 | All brokers begin again without their disks, and look healthy | All of it is missing. Nothing is published |
 | 30 | Nobody takes lines for a while, and the stream has no room for so many | Whoever asks is told how many it has forgotten, until somebody has marked something behind them. When all that is left is marked nobody is behind, and they are missing all the same |
 | 31 | Nobody takes lines for a while | Whoever asks is told how many wait, of each part |
+| 32 | A total is wrong because an engine, a rule or a closing that was asked too early made it so | The second opinion says which one. Whoever can rewrite the raw files, the lists and the totals together is seen only by the witness |
 
 ## What it does not do yet
 
-- There are no totals and no late versions of a day.
+- A closing that was asked too early makes all later runs red, and the second opinion names each total that it left wrong. Nobody can
+  say yet where to book what it left out.
+- A shop never ends. Whoever takes it out of the settings makes every later run red at once.
 - The brokers are three containers on one machine, without a sign-in. Nothing says how it goes on three machines, or how fast it is.
 - What is red because of a line that came stays red: two lines with one number, a feed that came under two shops, and at every closing a line
   with a number that is far too high. So does what comes after a closing that was green and had been asked too early. A person has no way

@@ -14,13 +14,18 @@ import time
 from pipeline import days, engine, line, reader, store
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-RULES = ("lines", "valid", "marks", "verdicts")
+RULES, BOOKS = ("lines", "valid", "marks", "verdicts"), ("booked", "versions", "totals")
 ARRIVED = [
     ("place", "whole"), ("spoiled", "whole"), ("shop", "text"), ("n", "whole"), ("feed", "text"), ("line_print", "text"),
     ("event_print", "text"), ("body_print", "text"), ("received_us", "whole"), ("says", "text"), ("order_print", "text"),
     ("cents", "whole"), ("placed_us", "whole"), ("more_fields", "whole"),
 ]
-DAYS = [("shop", "text"), ("shop_day", "text"), ("from_us", "whole"), ("to_us", "whole"), ("closes_us", "whole")]
+DAYS = [("shop", "text"), ("shop_day", "text"), ("from_us", "whole"), ("to_us", "whole"), ("closed_before_us", "whole"), ("closes_us", "whole")]
+BOOKED = [("place", "whole"), ("shop", "text"), ("n", "whole"), ("shop_day", "text"), ("cents", "whole"), ("line_print", "text"), ("booked_us", "whole")]
+TOTALS = [
+    ("shop", "text"), ("shop_day", "text"), ("version", "whole"), ("made_us", "whole"), ("orders", "whole"), ("cents", "whole"),
+    ("fee_cents", "whole"), ("lines_print", "text"),
+]
 VERDICTS = [
     ("place", "whole"), ("shop", "text"), ("n", "whole"), ("verdict", "text"), ("reason", "text"), ("shop_day", "text"),
     ("cents", "whole"), ("late", "whole"), ("out_of_order", "whole"), ("more", "whole"), ("received_us", "whole"),
@@ -30,7 +35,8 @@ MARKS = ("late", "out_of_order", "more")
 
 Came = collections.namedtuple("Came", [name for name, _ in ARRIVED])
 Verdict = collections.namedtuple("Verdict", [name for name, _ in VERDICTS])
-Result = collections.namedtuple("Result", "run rows counts problems witness")
+Judged = collections.namedtuple("Judged", "rows booked totals")
+Result = collections.namedtuple("Result", "run rows totals counts problems witness")
 
 
 class Red(Exception):
@@ -50,8 +56,8 @@ def settings():
 
 def check(shops, limits):
     days.check(shops, limits["closes_at"])
-    # More than a hundred years back, or a year ahead, is a mistake and no limit.
-    for name, most in (("oldest_days", 36_500), ("future_minutes", 525_600)):
+    # More than a hundred years back, a year ahead, or all of it, is a mistake and no limit.
+    for name, most in (("oldest_days", 36_500), ("future_minutes", 525_600), ("fee_per_mille", 1_000)):
         if type(limits[name]) is not int or not 0 <= limits[name] <= most:
             raise ValueError(f"{name} is no whole number from 0 to {most}")
 
@@ -61,13 +67,16 @@ def now_us():
     return time.time_ns() // 1000
 
 
-def check_closing(closing):
-    """It comes from another program. Five minutes are between the clocks of two machines, and no closing is asked before its moment."""
+def check_closing(closing, shops):
+    """It comes from another program. Five minutes are between the clocks of two machines, and no closing is asked before its moment.
+    It has to name every shop: one that it left out would get totals that say nothing was ordered, and nobody would have said so."""
     at_us, numbers = closing["at_us"], closing["numbers"]
     if type(at_us) is not int or not line.FIRST_US <= at_us < min(line.LAST_US, now_us() + 300_000_000):
         raise ValueError("this is no moment for a closing, or it has not come yet")
     if any(type(n) is not int or not 0 <= n < 2**53 or not line.NAME.fullmatch(shop) for shop, n in numbers.items()):
         raise ValueError("these are no numbers of shops")
+    if left_out := sorted(shops.keys() - numbers.keys()):
+        raise ValueError(f"the closing leaves out: {', '.join(left_out)}. Where nothing was announced it has to say 0")
 
 
 def arrived(lines):
@@ -90,18 +99,28 @@ def arrived(lines):
         )
 
 
-def judge(came, shops, limits, engine_of=engine.Sqlite):
-    """The verdicts, as the rules give them. Whether they can be right is looked at afterwards, in another way."""
+def judge(came, shops, limits, engine_of=engine.Sqlite, closing=None):
+    """The verdicts, as the rules give them, and with a closing the totals. Whether they can be right is looked at afterwards, in another
+    way."""
     oldest_us, future_us = limits["oldest_days"] * days.DAY_US, limits["future_minutes"] * 60_000_000
-    # Only orders that can be valid need a day. Whoever writes the year 1 into an order gets none.
-    moments = {one.placed_us for one in came if one.placed_us is not None and one.received_us - oldest_us <= one.placed_us <= one.received_us + future_us}
+    # Only orders that can be valid need days, for when they were placed and for when they were received. Whoever writes the year 1
+    # into an order gets none.
+    moments = {us for one in came if one.placed_us is not None and one.received_us - oldest_us <= one.placed_us <= one.received_us + future_us for us in (one.placed_us, one.received_us)}
     db = engine_of()
     db.table("arrived", ARRIVED, came)
-    db.table("shop_days", DAYS, days.rows(shops, moments, limits["closes_at"]))
-    db.table("limits", [("oldest_us", "whole"), ("future_us", "whole")], [(oldest_us, future_us)])
-    for name in RULES:
+    db.table("shop_days", DAYS, days.rows(shops, moments, limits["closes_at"], closing and closing["at_us"]))
+    db.table("limits", [("oldest_us", "whole"), ("future_us", "whole"), ("fee_per_mille", "whole")], [(oldest_us, future_us, limits["fee_per_mille"])])
+    db.table("closing", [("at_us", "whole")], [(closing["at_us"],)] if closing else [])
+    for name in RULES + (BOOKS if closing else ()):
         db.rule(name, (ROOT / "rules" / f"{name}.sql").read_text(encoding="utf-8"))
-    return [Verdict(*row) for row in db.ask(f"select {', '.join(Verdict._fields)} from verdicts order by place")]
+
+    def asked(name, columns, by):
+        return db.ask(f"select {', '.join(column for column, _ in columns)} from {name} order by {by}")
+
+    verdicts = [Verdict(*row) for row in asked("verdicts", VERDICTS, "place")]
+    if closing is None:
+        return Judged(verdicts, [], [])
+    return Judged(verdicts, asked("booked", BOOKED, "place"), asked("totals", TOTALS, "shop, shop_day, version"))
 
 
 def count(rows):
@@ -200,10 +219,52 @@ def _changed(rows, numbers, closing, rows_before, closing_before):
     return found
 
 
+def unbalanced(came, rows, booked, totals, at_us, shops, closes_at, fee_per_mille):
+    """Why these totals cannot be right. Which lines are valid orders, the verdicts say. All else of a total is worked out here, in
+    another way than the rules do it: the day of each order, for each day of each shop which versions there are, and the orders, cents,
+    fee and fingerprint of each."""
+    valid, prints = [row for row in rows if row.verdict == "valid"], {one.place: one.line_print for one in came}
+    if sorted(tuple(row[:6]) for row in booked) != [(row.place, row.shop, row.n, row.shop_day, row.cents, prints[row.place]) for row in valid]:
+        return ["what is booked is not what is valid"]
+    placed = {one.place: one.placed_us for one in came}
+    if wrong := sorted(row.place for row in valid if placed[row.place] is None or days.day_of(shops[row.shop], placed[row.place]) != row.shop_day):
+        return [f"{len(wrong)} orders are on a wrong day, the first is at place {wrong[0]}"]
+    moments, found, wanted = {row[0]: row[6] for row in booked}, [], {}
+    right = {row.place: days.booked(shops[row.shop], row.shop_day, row.received_us, closes_at) for row in valid}
+    if wrong := sorted(place for place, us in right.items() if moments[place] != us):
+        found.append(f"{len(wrong)} orders are booked at a wrong moment, the first is at place {wrong[0]}")
+    of_day = collections.defaultdict(list)
+    for row in valid:
+        of_day[row.shop, row.shop_day].append((right[row.place], row.cents, prints[row.place]))
+    for shop, zones in shops.items():
+        for day, closes in days.closed(zones, at_us, closes_at):
+            orders = of_day[shop, day]
+            for version, made_us in enumerate(sorted({closes, *(us for us, _, _ in orders if us <= at_us)}), 1):
+                inside = [(cents, its) for us, cents, its in orders if us <= made_us]
+                cents = sum(one for one, _ in inside)
+                fee, print_of_it = (cents * fee_per_mille + 500) // 1000, hashlib.sha256("\n".join(sorted(its for _, its in inside)).encode()).hexdigest()
+                wanted[shop, day, version] = (made_us, len(inside), cents, fee, print_of_it)
+    said = {tuple(row[:3]): tuple(row[3:8]) for row in totals}
+    for shop, day, version in sorted(wanted.keys() | said.keys()):
+        if said.get((shop, day, version)) != wanted.get((shop, day, version)):
+            found.append(f"{shop} {day}: version {version} is {said.get((shop, day, version))}, and has to be {wanted.get((shop, day, version))}")
+    return found + (["a total stands twice"] if len(said) < len(totals) else [])
+
+
+def differ(published, totals):
+    """What was published once stays as it was, and what is new is made after the closing at which it was published."""
+    if published is None:
+        return []
+    rows, at_us = published
+    now, was = {tuple(row[:3]): list(row) for row in totals}, {tuple(row[:3]): list(row) for row in rows}
+    found = [f"{shop} {day}: version {version} was published, and has changed or is gone" for (shop, day, version), row in was.items() if now.get((shop, day, version)) != row]
+    return found + [f"{shop} {day}: version {version} would have been made before the last closing" for (shop, day, version), row in now.items() if (shop, day, version) not in was and row[3] <= at_us]
+
+
 class Pipeline:
-    """A folder with three kinds of files, each written once: raw lines, verdicts, and one list for each run. The list names every
-    file with its fingerprint, and the list before it. Nothing in the folder vouches for the last list. Its fingerprint is the
-    witness of a run, and has to be kept by somebody else."""
+    """A folder with files that are each written once: raw lines, verdicts, what is booked, totals, and one list for each run. The list
+    names every file with its fingerprint, and the list before it. Nothing in the folder vouches for the last list. Its fingerprint is
+    the witness of a run, and has to be kept by somebody else."""
 
     def __init__(self, folder, shops, limits, engine_of=engine.Sqlite, store_of=store.Plain):
         check(shops, limits)
@@ -222,7 +283,7 @@ class Pipeline:
 
     def run(self, closing=None, witness=None):
         if closing is not None:
-            check_closing(closing)
+            check_closing(closing, self.shops)
         past = self._past()
         # A run can die after its list was written and before anybody has seen its witness. Then the one before it is still there.
         if witness is not None and witness not in ["", *(print_of_it for print_of_it, _ in past)][-2:]:
@@ -230,7 +291,7 @@ class Pipeline:
         raw, lines = self._raw(past[-1][1]["raw"] if past else [])
         came = list(arrived(lines))
         self._look_at_last(past, came, witness)
-        one, tables, rows = self._made(past, raw, came, self.shops, self.limits, closing)
+        one, tables, rows, totals = self._made(past, raw, came, self.shops, self.limits, closing)
         for kind, table in tables.items():
             one[kind] = self._keep(kind, one["run"], table)
         data = _written(one)
@@ -238,16 +299,23 @@ class Pipeline:
             store.put(self.folder / "runs" / f"{one['run']:06}.json", data)
         except FileExistsError:
             raise Red(f"another run was faster, and it is run {one['run']}") from None
-        return Result(one["run"], rows, one["counts"], one["problems"], _print(data))
+        return Result(one["run"], rows, totals if one["totals"] else None, one["counts"], one["problems"], _print(data))
 
     def _made(self, past, raw, came, shops, limits, closing):
-        """What a run says, what it keeps, and its verdicts. The same lines and settings give the same once more."""
-        rows = judge(came, shops, limits, self.engine_of)
+        """What a run says, what it keeps, its verdicts and its totals. The same lines and settings give the same once more."""
+        rows, booked, totals = judge(came, shops, limits, self.engine_of, closing)
+        found = problems(came, rows, shops, closing, self._before(past))
+        if closing is not None:
+            found = sorted(found + unbalanced(came, rows, booked, totals, closing["at_us"], shops, limits["closes_at"], limits["fee_per_mille"]) + differ(self._published(past), totals))
         one = {
-            "run": len(past) + 1, "before": past[-1][0] if past else "", "raw": raw, "counts": count(rows), "closing": closing,
-            "problems": problems(came, rows, shops, closing, self._before(past)), "shops": shops, "limits": limits, "program": program(), "clock": clock(),
+            "run": len(past) + 1, "before": past[-1][0] if past else "", "raw": raw, "counts": count(rows), "closing": closing, "booked": None, "totals": None,
+            "problems": found, "shops": shops, "limits": limits, "program": program(), "clock": clock(),
         }
-        return one, {"verdicts": self.store.of_rows(VERDICTS, [list(row) for row in rows])}, rows
+        tables = {"verdicts": self.store.of_rows(VERDICTS, [list(row) for row in rows])}
+        # What nobody can vouch for is not published.
+        if closing is not None and not found:
+            tables |= {"booked": self.store.of_rows(BOOKED, [list(row) for row in booked]), "totals": self.store.of_rows(TOTALS, [list(row) for row in totals])}
+        return one, tables, rows, totals
 
     def _keep(self, kind, number, data):
         """Its fingerprint is in its name. What a run left that died is named by no list, and is in nobody's way."""
@@ -273,10 +341,12 @@ class Pipeline:
                 grows = not past or one["raw"][: len(past[-1][1]["raw"])] == past[-1][1]["raw"]
                 if not follows or not grows or not _are_files(one["raw"]):
                     raise Red(f"runs/{path.name!a} does not follow the run before it")
-                if not self._was_kept("verdicts", number, one["verdicts"]):
-                    raise Red(f"the verdicts of run {number} were changed")
+                for kind in ("verdicts", "booked", "totals"):
+                    # Each run has verdicts. Only one that could be vouched for has the others, and the version before had no names for them.
+                    if (one.get(kind) or kind == "verdicts") and not self._was_kept(kind, number, one.get(kind)):
+                        raise Red(f"the {kind} of run {number} were changed")
             except (ValueError, KeyError, TypeError, AttributeError, OSError, RecursionError):
-                raise Red(f"runs/{path.name!a} cannot be read, or its verdicts are gone") from None
+                raise Red(f"runs/{path.name!a} cannot be read, or a file that it names is gone") from None
             past.append((_print(data), one))
         return past
 
@@ -319,7 +389,7 @@ class Pipeline:
             raise Red("the last list was written by another version of the program or with other clock rules, and no witness has seen it")
         try:
             if last["closing"] is not None:
-                check_closing(last["closing"])
+                check_closing(last["closing"], last["shops"])
         except Exception:
             raise Red("the last list has a closing that is none, or whose moment has not come by the clock of this machine") from None
         try:
@@ -342,11 +412,21 @@ class Pipeline:
             return None
         return self._verdicts(green[-1]), next((one["closing"] for one in reversed(green) if one["closing"] is not None), None)
 
+    def _published(self, past):
+        """The totals that were published last, and the moment of their closing."""
+        return next(((self._table(one, "totals", TOTALS), one["closing"]["at_us"]) for _, one in reversed(past) if one.get("totals")), None)
+
     def _verdicts(self, one):
+        return [Verdict(*row) for row in self._table(one, "verdicts", VERDICTS)]
+
+    def _table(self, one, kind, columns):
         try:
-            return [Verdict(*row) for row in self.store.rows((self.folder / "verdicts" / one["verdicts"]["file"]).read_bytes())]
+            rows = self.store.rows((self.folder / kind / one[kind]["file"]).read_bytes())
+            if any(type(row) is not list or len(row) != len(columns) for row in rows):
+                raise ValueError
         except (ValueError, TypeError):
-            raise Red(f"the verdicts of run {one['run']} have another form") from None
+            raise Red(f"the {kind} of run {one['run']} have another form") from None
+        return rows
 
     def _files(self, kind):
         """Sorted by name. What begins with a dot was never finished. A folder that cannot be read is not an empty one, nor is a link that

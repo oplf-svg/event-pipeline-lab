@@ -28,7 +28,8 @@ def put(path, data):
 
 
 def made(folder):
-    """Makes a folder that is not there yet, and comes back when it is on the disk."""
+    """Makes a folder that is not there yet, and comes back when its name is on the disk. Also for one that is there already, its name
+    is asked for: who has made it a moment ago may not have done that yet. That goes one level up, and not to the top."""
     if not folder.is_dir():
         made(folder.parent)
         try:
@@ -36,7 +37,7 @@ def made(folder):
         except FileExistsError:
             # Not the same as a file that somebody else has written already.
             raise NotADirectoryError(f"{folder.name!a} is no folder") from None
-        on_disk(folder.parent)
+    on_disk(folder.parent)
 
 
 def on_disk(folder):

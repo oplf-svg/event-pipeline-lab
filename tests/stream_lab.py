@@ -7,6 +7,7 @@ from lab import LIMITS, Lab, count, run
 
 from outside.feed import Delivery, moment
 from pipeline import store
+from second import opinion
 
 SHOPS = {"north": [["2027-03-08", "Europe/London"]], "plaza": [["2027-03-08", "Europe/Madrid"]], "harbour": [["2027-03-08", "America/New_York"]]}
 
@@ -38,7 +39,8 @@ class StreamLab(Lab):
                 of_shop[sent.shop].append(sent.n)
         self.assertTrue(gone)
         wanted = [f"{shop}: {len(numbers)} of {story.last[shop]} numbers are missing, the first is {numbers[0]}" for shop, numbers in sorted(of_shop.items())]
-        self.assertEqual(self.closed(story, folder).problems, wanted)
+        done = self.closed(story, folder)
+        self.assertEqual((done.problems, done.totals), (wanted, None))
         return gone
 
     def right(self, story, folder, spoiled=()):
@@ -52,6 +54,7 @@ class StreamLab(Lab):
         self.assertEqual({one.line for one in came if not one.intact}, spoiled.keys())
         done = self.closed(story, folder)
         self.assertEqual(count.differences(story, came, done.rows, done.problems), [])
+        self.assertEqual(opinion.differences(folder, SHOPS, LIMITS), [])
         seen, highest, later = set(), collections.Counter(), 0
         for sent in intact:
             later += sent.line not in seen and sent.n < highest[sent.shop]
